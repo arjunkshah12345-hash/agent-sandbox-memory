@@ -1,4 +1,4 @@
-name: kvm (p7: memory snapshot vs file diff, same host)
+name: "kvm (p7, memory snapshot vs file diff on one host)"
 on:
   workflow_dispatch:
     inputs:
