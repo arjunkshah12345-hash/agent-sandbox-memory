@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Agent Sandboxes Rarely Need Their Memory</title>
-<meta name="description" content="Between tool calls, an AI coding agent's sandbox is almost always just files and shell state. Measured on {{pOneRuns}} real agent runs.">
-<meta property="og:title" content="Agent Sandboxes Rarely Need Their Memory">
-<meta property="og:description" content="Diff-first checkpoints for AI agent sandboxes: median {{pSixGzMed}}, {{pSixPct}}% identical next-command output, measured on {{pOneRuns}} real runs.">
+<title>What Does an AI Agent's Sandbox Need?</title>
+<meta name="description" content="Live state, file diffs, and observational memoization measured on {{pOneRuns}} agent runs — with honest negative results.">
+<meta property="og:title" content="What Does an AI Agent's Sandbox Need?">
+<meta property="og:description" content="Measurement study: live state rarity, {{pSixPct}}% next-command fidelity from file diffs, Firecracker comparison, and observational tool-call memoization on {{pOneRuns}} runs.">
 <style>
 :root {
   --ink: #000;
@@ -218,7 +218,7 @@ pre.bib {
 <body>
 <header class="paper">
   <div class="wrap">
-    <h1>Agent Sandboxes Rarely Need Their Memory</h1>
+    <h1>What Does an AI Agent’s Sandbox Need?</h1>
     <p class="authors">Arjun Shah</p>
     <p class="affil">Jasmine · <a href="https://tryjasmine.dev">tryjasmine.dev</a></p>
     <p class="links">
@@ -227,35 +227,32 @@ pre.bib {
     </p>
     <div class="abstract">
       <p><span class="label">Abstract.</span>
-      Systems that host AI agents keep each agent’s sandbox alive, or snapshot its
-      memory, between tool calls. We ask how often that memory actually matters.
-      A static scan of {{pOneRuns}} public agent runs ({{pOneCalls}} tool calls) finds that
-      at most {{p1OhLivePct}}% of steps can leave a process running after they return. Replaying
-      {{pSixRuns}} runs ({{pSixSteps}} steps) inside their real repositories, only
-      {{pSixLive}} steps ({{pSixLivePct}}%) did. At {{pSixN}} random checkpoints we rebuild the
-      sandbox from only the base image, a gzipped diff of changed files (median
-      {{pSixGzMed}}) and the shell’s working directory and environment, then run the agent’s
-      next real command in both copies. Normalized outputs are byte-identical
-      {{pSixSame}} times ({{pSixPct}}%); every remaining mismatch is attributed to the test
-      environment, a correctly flagged live process, or an inconclusive reference.
-      Saving takes {{pSixCkptMed}} and restoring {{pSixApplyMed}} (medians). On a KVM host
-      running Firecracker microVMs, a file-diff checkpoint is {{kvmRatioLo}}–{{kvmRatioHi}}×
-      smaller than the dirty memory a diff snapshot must store, and restoring a typical
-      checkpoint into a pre-warmed sandbox matches resuming the snapshot ({{kvmPoolMed}} vs.&nbsp;{{kvmResumeMed}}&nbsp;ms
-      median), though large checkpoints restore more slowly. We argue that agent
-      sandboxes should checkpoint as file diffs by default and fall back to memory
-      snapshots only for the rare step that leaves something running.</p>
+      Hosting platforms keep agent sandboxes resident or snapshot their memory between
+      tool calls. We ask what state they actually need. A static scan of {{pOneRuns}}
+      public OpenHands and SWE-agent runs ({{pOneCalls}} tool calls) bounds live post-step
+      processes at {{p1OhLivePct}}% / {{p1SwLivePct}}% of steps; replay finds {{pSixLive}} live
+      steps of {{pSixSteps}} ({{pSixLivePct}}%). At {{pSixN}} checkpoints, restoring a gzipped
+      file diff (median {{pSixGzMed}}) plus shell cwd/env reproduces the next command with
+      normalized byte-identical output {{pSixSame}} times ({{pSixPct}}%). On the same KVM host,
+      that diff is {{kvmRatioLo}}–{{kvmRatioHi}}× smaller than Firecracker dirty memory.
+      These results confirm and extend Crab and DeltaBox at public scale—not a new
+      insight about filesystem-first checkpoints. Observational (read-set-validated)
+      memoization—Vesta/Rattle applied to agent tool calls—hits more same-task reuse than
+      TVCache-style history keys with fair baselines, but validation cost cancels tool-time
+      savings on this SWE-style corpus: tool execution is not the bottleneck. History-keyed
+      memoization was anticipated by TVCache/BunshinRL.</p>
     </div>
     <nav class="toc" aria-label="Contents">
       <span class="label">Contents.</span>
       <ol>
         <li><a href="#intro">Introduction</a></li>
-        <li><a href="#findings">Findings</a></li>
+        <li><a href="#related">Related work</a></li>
+        <li><a href="#findings">Live state &amp; diff fidelity</a></li>
         <li class="toc-opt" data-requires="workload" hidden><a href="#workload">Workload characterization</a></li>
         <li class="toc-opt" data-requires="observational" hidden><a href="#observational">Observational memoization</a></li>
         <li><a href="#kvm">Firecracker comparison</a></li>
         <li><a href="#design">Design</a></li>
-        <li><a href="#limits">Limitations</a></li>
+        <li><a href="#limits">Limitations &amp; future work</a></li>
         <li><a href="#refs">References</a></li>
       </ol>
     </nav>
@@ -267,51 +264,67 @@ pre.bib {
 <section id="intro">
   <h2><span class="secnum">{{secIntro}}</span> Introduction</h2>
   <p>
-    An AI coding agent alternates between model inference, which takes seconds, and
-    tool calls in a sandbox, which usually take milliseconds to seconds. Between calls
-    the sandbox is idle. Today’s platforms keep that sandbox resident, or save it as a
-    VM memory snapshot so it can be resumed later, forked for tree search, or rolled
-    back. A line of recent systems makes those memory snapshots cheaper:
-    checkpointing in milliseconds with CRIU and a delta filesystem
-    (DeltaBox&nbsp;[1]), hiding checkpoint latency behind model inference
-    (Crab&nbsp;[2]), compressing idle sandbox memory against a shared template
-    (AgentZip&nbsp;[3]), multiplexing sandboxes (TideSand&nbsp;[4]),
-    or preparing sandboxes speculatively during decoding (SpecBox&nbsp;[6]).
+    An AI coding agent alternates between model inference and tool calls in a sandbox.
+    Between calls the sandbox is idle. Platforms keep it resident or save a VM memory
+    snapshot for resume, fork, or rollback. Recent systems make those snapshots cheaper
+    (DeltaBox&nbsp;[1], Crab&nbsp;[2], AgentZip&nbsp;[3], TideSand&nbsp;[4], SpecBox&nbsp;[6],
+    DSec&nbsp;[7]; also shipped filesystem snapshots from E2B, Modal, and Cloudflare).
   </p>
   <p>
-    We ask a prior question: <em>between tool calls, does the sandbox hold anything in
-    memory that the agent will need?</em> If a step leaves no process running, everything
-    the next step can observe lives in the filesystem and in the shell’s working
-    directory and environment. That state can be captured as a small file diff and
-    replayed onto <em>any</em> sandbox booted from the same base image. Memory then stops
-    being the unit of state, and an idle agent costs storage for a few kilobytes
-    instead of RAM or a memory snapshot.
+    We treat <em>measurement</em> as primary. How often does a step leave process state
+    a file image cannot reconstruct? How faithfully does a small file diff plus shell
+    cwd/env reproduce the next command? How does that compare, on the same host, to
+    Firecracker dirty-memory snapshots? Separately: does classical observational
+    memoization reuse tool results more than history-prefix keys—and does that save
+    wall time after validation?
   </p>
   <p>
-    <b>Contributions.</b>
-    (i)&nbsp;A trace study of {{pOneRuns}} OpenHands and SWE-agent runs bounding how often
-    a step can leave live state behind.
-    (ii)&nbsp;A replay study measuring how much each step writes and whether a sandbox
-    rebuilt from a file diff reproduces the agent’s next command, at {{pSixN}}
-    checkpoints across {{pSixRuns}} runs.
-    (iii)&nbsp;A same-host comparison against Firecracker diff snapshots in
-    Jasmine&nbsp;[9], covering state size and save and restore latency.
-    (iv)&nbsp;A design—diff-first checkpoints with a memory fallback—and its limitations.
-    All code and raw results are public&nbsp;[10].
+    <b>Contributions (with status).</b>
+    (1)&nbsp;Large-scale live-state and diff-fidelity measurement on {{pOneRuns}} runs /
+    {{pSixN}} checkpoints—empirical scale confirming/extending Crab and DeltaBox, not a
+    new insight that filesystem-first checkpoints suffice for SWE-style agents.
+    (2)&nbsp;Same-host Firecracker comparison in Jasmine&nbsp;[17].
+    (3)&nbsp;Observational memoization of agent tool calls (Vesta/Rattle applied to tool
+    argv) with fair TVCache-style baselines, soundness gaps, and a negative economic
+    finding on this corpus.
+    (4)&nbsp;Negative results: history-keyed memoization anticipated by TVCache&nbsp;[9] /
+    BunshinRL&nbsp;[10]; an E2 pilot hit only ~1%.
+    Code and data are public&nbsp;[18].
+  </p>
+</section>
+
+<section id="related">
+  <h2>Related work</h2>
+  <p>
+    <b>Checkpointing.</b> Crab&nbsp;[2] reports &gt;75% of turns stateless and that SWE-bench
+    trajectories rarely need full process checkpoints. DeltaBox&nbsp;[1] finds filesystem
+    deltas ≪ memory deltas and many read-only checkpoints. TenonAgent, TideSand,
+    AgentZip, SpecBox, and DSec address teardown, multiplexing, compression, speculative
+    prep, and disk-diff snapshots. Filesystem-only persistence already ships (E2B, Modal,
+    Cloudflare). Our role is public-scale confirmation plus a next-command byte-identity
+    test—not a new checkpoint protocol.
+  </p>
+  <p>
+    <b>Tool-call caches.</b> TVCache&nbsp;[9] and BunshinRL&nbsp;[10] key on tool-call history;
+    they do not track read sets or reuse across tasks. <b>Classical observational
+    memoization</b> (Vesta&nbsp;[11], Rattle&nbsp;[12], Bazel remote caching&nbsp;[13]) is exactly
+    the E3 keying idea. Medes&nbsp;[14] and REAP&nbsp;[15] speak to idle/cold-start memory cost,
+    not agent tool-output keys.
   </p>
 </section>
 
 <section id="findings">
-  <h2><span class="secnum">{{secFindings}}</span> Findings</h2>
+  <h2><span class="secnum">{{secFindings}}</span> Live state and diff fidelity</h2>
 
   <h3>How often is memory needed?</h3>
   <p>
     We scanned every tool call in two public trajectory sets
     (OpenHands on SWE-rebench, {{p1OhTraj}} runs / {{p1OhSteps}} steps; and SWE-agent,
     {{p1SwTraj}} runs / {{p1SwSteps}} steps) for backgrounded commands, daemons, timeouts
-    and interactive input. That is an upper bound. Then we replayed {{pSixRuns}} runs
-    step by step inside their real repositories and listed the shell’s live child
-    processes after every step.
+    and interactive input—an upper bound. Then we replayed {{pSixRuns}} runs and listed
+    the shell’s live child processes after every step. Crab already reported that
+    SWE-bench trajectories rarely need full process checkpoints; our contribution here
+    is the public-corpus bound and a replay-verified rate.
   </p>
 
   <div class="table-wrap">
@@ -416,63 +429,70 @@ pre.bib {
 
 <section id="design">
   <h2><span class="secnum">{{secDesign}}</span> Design</h2>
-  <p>Diff-first checkpoints, with memory as the fallback:</p>
-  <ol>
-    <li><b>Pool.</b> Keep warm sandboxes restored from a small set of base images
-      (repository plus dependencies).</li>
-    <li><b>After each tool call.</b> If the agent’s shell has no live descendants,
-      the checkpoint is the changed-file diff against the base image plus
-      <span class="mono">cwd</span> and environment; release the sandbox to the pool.
-      Otherwise keep it resident or take a memory snapshot as today.</li>
-    <li><b>On the next tool call.</b> Take any warm sandbox with the right base image,
-      apply the diff, restore <span class="mono">cwd</span> and environment, and run.</li>
-  </ol>
   <p>
-    An idle agent then costs only the storage for its diff, not RAM held while the model
-    thinks. Migrating or forking a sandbox means copying kilobytes. Pool size is set by
-    active tool calls, not open sessions. Change tracking need not walk the filesystem as
-    our prototype does: an overlay upper directory or a reflinked disk with block-level
-    change tracking gives the diff directly.
+    Diff-first checkpoints with memory as the fallback is already the design in Crab,
+    TenonAgent, and shipped FS-only snapshots. We restate it because the measurements
+    support it as the default for SWE-style agents—not because it is new:
   </p>
+  <ol>
+    <li><b>Pool.</b> Warm sandboxes from a small set of base images.</li>
+    <li><b>After each tool call.</b> If the shell has no live descendants, checkpoint
+      the file diff plus <span class="mono">cwd</span>/env and release the sandbox;
+      otherwise keep resident or take a memory snapshot.</li>
+    <li><b>On the next tool call.</b> Apply the diff on any warm sandbox with the right
+      base image.</li>
+  </ol>
 </section>
 
 <section id="limits">
-  <h2><span class="secnum">{{secLimits}}</span> Limitations</h2>
+  <h2><span class="secnum">{{secLimits}}</span> Limitations and future work</h2>
   <ul>
-    <li><b>Workloads.</b> Two agents (OpenHands, SWE-agent) on Python repositories.
-      Agents that keep a REPL or Jupyter kernel alive, browser agents and long-running
-      dev servers are the fallback case; their frequency elsewhere is unmeasured.</li>
-    <li><b>Horizon.</b> Each fidelity check covers only the next command. Because the
-      diff is cumulative from the base image, it is re-checked at every later checkpoint,
-      but longer-horizon divergence is not tested directly.</li>
-    <li><b>Environment.</b> Replay ran in containers, not VMs, and both copies shared
-      the container’s system packages, which causes some mismatches.</li>
-    <li><b>Detection.</b> Live state is detected by listing descendants of the agent’s
-      shell. Daemons that detach and re-parent to init would be missed; p1’s static scan
-      covers them.</li>
-    <li><b>p7 workloads</b> are synthetic writes sized to the measured distribution plus
-      one real <span class="mono">pip install</span>, not replayed trajectories.</li>
+    <li><b>Workloads.</b> OpenHands and SWE-agent on Python SWE-rebench repos. REPL,
+      browser, and long-running server agents are the fallback case.</li>
+    <li><b>Horizon.</b> Fidelity is next-command only (cumulative diff re-checked later,
+      not as one multi-step trial).</li>
+    <li><b>Environment.</b> p1–p6 in containers sharing system packages; p7 synthetic
+      sizes plus one real <span class="mono">pip install</span>.</li>
+    <li><b>E3.</b> Shadow offline replay; incomplete tracing (no mmap, <span class="mono">/proc</span>
+      ignored); validation cost ≈ savings on this corpus.</li>
+    <li><b>Detection.</b> Live state via shell descendants; p1 text scan covers many
+      detach-to-init cases.</li>
   </ul>
+  <p>
+    <b>Most promising next experiments:</b> (1)&nbsp;online serving on expensive-tool /
+    GPU-blocked workloads where TVCache’s regime applies; (2)&nbsp;sound tracers with cheap
+    fingerprints so validation ≪ savings; (3)&nbsp;VM-less allowlisted read path for
+    editor/view-heavy call mixes; (4)&nbsp;full TVCache LPM+fork baseline with task-scope
+    always primary.
+  </p>
 </section>
 
 <section id="refs">
   <h2>References</h2>
   <ol class="refs">
-    <li>Y.&nbsp;Dong et al. DeltaBox: Scaling stateful AI agents with millisecond-level sandbox checkpoint/rollback. arXiv:2605.22781, 2026.</li>
-    <li>Wu et al. Crab: A semantics-aware checkpoint/restore runtime for agent sandboxes. arXiv:2604.28138, 2026.</li>
-    <li>M.&nbsp;Li et al. AgentZip: memory compression for AI agent sandboxes. arXiv:2609.11294, 2026.</li>
-    <li>TideSand: Performance-accurate sandbox multiplexing for LLM agents. arXiv:2611.31118, 2026.</li>
-    <li>Tide: Reclaiming phased memory in agent microVMs. arXiv:2609.40082, 2026.</li>
-    <li>Y.&nbsp;Zhang, R.&nbsp;Yang et al. SpecBox: Speculative sandbox scheduling for efficient LLM agent serving. arXiv:2607.23933, 2026.</li>
-    <li>DeepSeek Elastic Compute (DSec): A sandbox infrastructure for effective agentic training at scale. arXiv:2609.22978, 2026.</li>
-    <li>I.&nbsp;Badertdinov et al. SWE-rebench: An automated pipeline for task collection and decontaminated evaluation of software engineering agents. arXiv:2505.20411, 2025.</li>
-    <li>Jasmine: open-source Firecracker sandboxes for AI agents. <a href="https://github.com/arjunkshah12345-hash/jasmine-sandbox">github.com/arjunkshah12345-hash/jasmine-sandbox</a>.</li>
-    <li>Code and data for this paper. <a href="https://github.com/arjunkshah12345-hash/agent-sandbox-memory">github.com/arjunkshah12345-hash/agent-sandbox-memory</a>.</li>
+    <li>Y.&nbsp;Dong et al. DeltaBox. arXiv:2605.22781, 2026.</li>
+    <li>Wu et al. Crab. arXiv:2604.28138, 2026.</li>
+    <li>M.&nbsp;Li et al. AgentZip. arXiv:2609.11294, 2026.</li>
+    <li>TideSand. arXiv:2611.31118, 2026.</li>
+    <li>Tide. arXiv:2609.40082, 2026.</li>
+    <li>Y.&nbsp;Zhang, R.&nbsp;Yang et al. SpecBox. arXiv:2607.23933, 2026.</li>
+    <li>DSec. arXiv:2609.22978, 2026.</li>
+    <li>I.&nbsp;Badertdinov et al. SWE-rebench. arXiv:2505.20411, 2025.</li>
+    <li>Kumar et al. TVCache. ICML 2026. arXiv:2602.10986.</li>
+    <li>BunshinRL. arXiv:2611.10453, 2026.</li>
+    <li>A.&nbsp;Heydon, R.&nbsp;Levin, Y.&nbsp;Yu. Caching function calls using precise dependencies. PLDI 2000.</li>
+    <li>Spall, Mitchell, Tobin-Hochstadt. Build scripts with perfect dependencies. OOPSLA 2020.</li>
+    <li>Bazel remote caching. <a href="https://bazel.build/remote/caching">bazel.build/remote/caching</a>.</li>
+    <li>Saxena et al. Medes. EuroSys 2022.</li>
+    <li>Ustiugov et al. REAP / vHive. ASPLOS 2021. arXiv:2101.09355.</li>
+    <li>TenonAgent. arXiv:2611.00051, 2026.</li>
+    <li>Jasmine. <a href="https://github.com/arjunkshah12345-hash/jasmine-sandbox">github.com/arjunkshah12345-hash/jasmine-sandbox</a>.</li>
+    <li>Code and data. <a href="https://github.com/arjunkshah12345-hash/agent-sandbox-memory">github.com/arjunkshah12345-hash/agent-sandbox-memory</a>.</li>
   </ol>
   <p style="margin-top:1.2em"><b>Cite.</b></p>
-<pre class="bib">@misc{shah2026agentsandboxes,
-  title  = {Agent Sandboxes Rarely Need Their Memory:
-            Diff-first Checkpoints for AI Coding Agents},
+<pre class="bib">@misc{shah2026agentsandboxneed,
+  title  = {What Does an AI Agent's Sandbox Need?
+            Live State, File Diffs, and Observational Memoization in 147k Runs},
   author = {Shah, Arjun},
   year   = {2026},
   url    = {https://github.com/arjunkshah12345-hash/agent-sandbox-memory}

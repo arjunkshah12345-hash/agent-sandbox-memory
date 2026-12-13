@@ -23,7 +23,7 @@ checkpoints for the same sandbox state on the same host. Medians of \pSevenTrial
 trials. Creating a sandbox from the template takes \pSevenCreate\,ms (median).}\label{tab:p7}
 \end{table*}
 
-\paragraph{State size.} The file diff is 4.5$\times$ to 1,500$\times$ smaller than the
+\paragraph{State size.} The file diff is \pSevenRatioLo$\times$ to \pSevenRatioHi$\times$ smaller than the
 dirty memory a diff snapshot must store (17\,MB against 11\,KB at the p50 workload),
 and the memory path also keeps the changed disk blocks on top. Most dirty memory is
 page cache and allocator state the next step does not need.

@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Agent Sandboxes Rarely Need Their Memory</title>
-<meta name="description" content="Between tool calls, an AI coding agent's sandbox is almost always just files and shell state. Measured on 147,110 real agent runs.">
-<meta property="og:title" content="Agent Sandboxes Rarely Need Their Memory">
-<meta property="og:description" content="Diff-first checkpoints for AI agent sandboxes: median 11&#8239;KB, 99.5% identical next-command output, measured on 147,110 real runs.">
+<title>What Does an AI Agent's Sandbox Need?</title>
+<meta name="description" content="Live state, file diffs, and observational memoization measured on 147,110 agent runs — with honest negative results.">
+<meta property="og:title" content="What Does an AI Agent's Sandbox Need?">
+<meta property="og:description" content="Measurement study: live state rarity, 99.5% next-command fidelity from file diffs, Firecracker comparison, and observational tool-call memoization on 147,110 runs.">
 <style>
 :root {
   --ink: #000;
@@ -218,7 +218,7 @@ pre.bib {
 <body>
 <header class="paper">
   <div class="wrap">
-    <h1>Agent Sandboxes Rarely Need Their Memory</h1>
+    <h1>What Does an AI Agent’s Sandbox Need?</h1>
     <p class="authors">Arjun Shah</p>
     <p class="affil">Jasmine · <a href="https://tryjasmine.dev">tryjasmine.dev</a></p>
     <p class="links">
@@ -227,35 +227,32 @@ pre.bib {
     </p>
     <div class="abstract">
       <p><span class="label">Abstract.</span>
-      Systems that host AI agents keep each agent’s sandbox alive, or snapshot its
-      memory, between tool calls. We ask how often that memory actually matters.
-      A static scan of 147,110 public agent runs (6.4M tool calls) finds that
-      at most 0.24% of steps can leave a process running after they return. Replaying
-      300 runs (17,272 steps) inside their real repositories, only
-      9 steps (0.05%) did. At 1,200 random checkpoints we rebuild the
-      sandbox from only the base image, a gzipped diff of changed files (median
-      11&#8239;KB) and the shell’s working directory and environment, then run the agent’s
-      next real command in both copies. Normalized outputs are byte-identical
-      1,194 times (99.5%); every remaining mismatch is attributed to the test
-      environment, a correctly flagged live process, or an inconclusive reference.
-      Saving takes 78&#8239;ms and restoring 2&#8239;ms (medians). On a KVM host
-      running Firecracker microVMs, a file-diff checkpoint is 4.5–1,531×
-      smaller than the dirty memory a diff snapshot must store, and restoring a typical
-      checkpoint into a pre-warmed sandbox matches resuming the snapshot (55 vs.&nbsp;65&nbsp;ms
-      median), though large checkpoints restore more slowly. We argue that agent
-      sandboxes should checkpoint as file diffs by default and fall back to memory
-      snapshots only for the rare step that leaves something running.</p>
+      Hosting platforms keep agent sandboxes resident or snapshot their memory between
+      tool calls. We ask what state they actually need. A static scan of 147,110
+      public OpenHands and SWE-agent runs (6.4M tool calls) bounds live post-step
+      processes at 0.24% / 0.05% of steps; replay finds 9 live
+      steps of 17,272 (0.05%). At 1,200 checkpoints, restoring a gzipped
+      file diff (median 11&#8239;KB) plus shell cwd/env reproduces the next command with
+      normalized byte-identical output 1,194 times (99.5%). On the same KVM host,
+      that diff is 4.5–1,531× smaller than Firecracker dirty memory.
+      These results confirm and extend Crab and DeltaBox at public scale—not a new
+      insight about filesystem-first checkpoints. Observational (read-set-validated)
+      memoization—Vesta/Rattle applied to agent tool calls—hits more same-task reuse than
+      TVCache-style history keys with fair baselines, but validation cost cancels tool-time
+      savings on this SWE-style corpus: tool execution is not the bottleneck. History-keyed
+      memoization was anticipated by TVCache/BunshinRL.</p>
     </div>
     <nav class="toc" aria-label="Contents">
       <span class="label">Contents.</span>
       <ol>
         <li><a href="#intro">Introduction</a></li>
-        <li><a href="#findings">Findings</a></li>
+        <li><a href="#related">Related work</a></li>
+        <li><a href="#findings">Live state &amp; diff fidelity</a></li>
         <li class="toc-opt" data-requires="workload" hidden><a href="#workload">Workload characterization</a></li>
         <li class="toc-opt" data-requires="observational" hidden><a href="#observational">Observational memoization</a></li>
         <li><a href="#kvm">Firecracker comparison</a></li>
         <li><a href="#design">Design</a></li>
-        <li><a href="#limits">Limitations</a></li>
+        <li><a href="#limits">Limitations &amp; future work</a></li>
         <li><a href="#refs">References</a></li>
       </ol>
     </nav>
@@ -267,51 +264,67 @@ pre.bib {
 <section id="intro">
   <h2><span class="secnum">1</span> Introduction</h2>
   <p>
-    An AI coding agent alternates between model inference, which takes seconds, and
-    tool calls in a sandbox, which usually take milliseconds to seconds. Between calls
-    the sandbox is idle. Today’s platforms keep that sandbox resident, or save it as a
-    VM memory snapshot so it can be resumed later, forked for tree search, or rolled
-    back. A line of recent systems makes those memory snapshots cheaper:
-    checkpointing in milliseconds with CRIU and a delta filesystem
-    (DeltaBox&nbsp;[1]), hiding checkpoint latency behind model inference
-    (Crab&nbsp;[2]), compressing idle sandbox memory against a shared template
-    (AgentZip&nbsp;[3]), multiplexing sandboxes (TideSand&nbsp;[4]),
-    or preparing sandboxes speculatively during decoding (SpecBox&nbsp;[6]).
+    An AI coding agent alternates between model inference and tool calls in a sandbox.
+    Between calls the sandbox is idle. Platforms keep it resident or save a VM memory
+    snapshot for resume, fork, or rollback. Recent systems make those snapshots cheaper
+    (DeltaBox&nbsp;[1], Crab&nbsp;[2], AgentZip&nbsp;[3], TideSand&nbsp;[4], SpecBox&nbsp;[6],
+    DSec&nbsp;[7]; also shipped filesystem snapshots from E2B, Modal, and Cloudflare).
   </p>
   <p>
-    We ask a prior question: <em>between tool calls, does the sandbox hold anything in
-    memory that the agent will need?</em> If a step leaves no process running, everything
-    the next step can observe lives in the filesystem and in the shell’s working
-    directory and environment. That state can be captured as a small file diff and
-    replayed onto <em>any</em> sandbox booted from the same base image. Memory then stops
-    being the unit of state, and an idle agent costs storage for a few kilobytes
-    instead of RAM or a memory snapshot.
+    We treat <em>measurement</em> as primary. How often does a step leave process state
+    a file image cannot reconstruct? How faithfully does a small file diff plus shell
+    cwd/env reproduce the next command? How does that compare, on the same host, to
+    Firecracker dirty-memory snapshots? Separately: does classical observational
+    memoization reuse tool results more than history-prefix keys—and does that save
+    wall time after validation?
   </p>
   <p>
-    <b>Contributions.</b>
-    (i)&nbsp;A trace study of 147,110 OpenHands and SWE-agent runs bounding how often
-    a step can leave live state behind.
-    (ii)&nbsp;A replay study measuring how much each step writes and whether a sandbox
-    rebuilt from a file diff reproduces the agent’s next command, at 1,200
-    checkpoints across 300 runs.
-    (iii)&nbsp;A same-host comparison against Firecracker diff snapshots in
-    Jasmine&nbsp;[9], covering state size and save and restore latency.
-    (iv)&nbsp;A design—diff-first checkpoints with a memory fallback—and its limitations.
-    All code and raw results are public&nbsp;[10].
+    <b>Contributions (with status).</b>
+    (1)&nbsp;Large-scale live-state and diff-fidelity measurement on 147,110 runs /
+    1,200 checkpoints—empirical scale confirming/extending Crab and DeltaBox, not a
+    new insight that filesystem-first checkpoints suffice for SWE-style agents.
+    (2)&nbsp;Same-host Firecracker comparison in Jasmine&nbsp;[17].
+    (3)&nbsp;Observational memoization of agent tool calls (Vesta/Rattle applied to tool
+    argv) with fair TVCache-style baselines, soundness gaps, and a negative economic
+    finding on this corpus.
+    (4)&nbsp;Negative results: history-keyed memoization anticipated by TVCache&nbsp;[9] /
+    BunshinRL&nbsp;[10]; an E2 pilot hit only ~1%.
+    Code and data are public&nbsp;[18].
+  </p>
+</section>
+
+<section id="related">
+  <h2>Related work</h2>
+  <p>
+    <b>Checkpointing.</b> Crab&nbsp;[2] reports &gt;75% of turns stateless and that SWE-bench
+    trajectories rarely need full process checkpoints. DeltaBox&nbsp;[1] finds filesystem
+    deltas ≪ memory deltas and many read-only checkpoints. TenonAgent, TideSand,
+    AgentZip, SpecBox, and DSec address teardown, multiplexing, compression, speculative
+    prep, and disk-diff snapshots. Filesystem-only persistence already ships (E2B, Modal,
+    Cloudflare). Our role is public-scale confirmation plus a next-command byte-identity
+    test—not a new checkpoint protocol.
+  </p>
+  <p>
+    <b>Tool-call caches.</b> TVCache&nbsp;[9] and BunshinRL&nbsp;[10] key on tool-call history;
+    they do not track read sets or reuse across tasks. <b>Classical observational
+    memoization</b> (Vesta&nbsp;[11], Rattle&nbsp;[12], Bazel remote caching&nbsp;[13]) is exactly
+    the E3 keying idea. Medes&nbsp;[14] and REAP&nbsp;[15] speak to idle/cold-start memory cost,
+    not agent tool-output keys.
   </p>
 </section>
 
 <section id="findings">
-  <h2><span class="secnum">2</span> Findings</h2>
+  <h2><span class="secnum">2</span> Live state and diff fidelity</h2>
 
   <h3>How often is memory needed?</h3>
   <p>
     We scanned every tool call in two public trajectory sets
     (OpenHands on SWE-rebench, 67,074 runs / 4,316,760 steps; and SWE-agent,
     80,036 runs / 2,114,505 steps) for backgrounded commands, daemons, timeouts
-    and interactive input. That is an upper bound. Then we replayed 300 runs
-    step by step inside their real repositories and listed the shell’s live child
-    processes after every step.
+    and interactive input—an upper bound. Then we replayed 300 runs and listed
+    the shell’s live child processes after every step. Crab already reported that
+    SWE-bench trajectories rarely need full process checkpoints; our contribution here
+    is the public-corpus bound and a replay-verified rate.
   </p>
 
   <div class="table-wrap">
@@ -381,20 +394,27 @@ pre.bib {
 </section>
 
 
-
+<section id="observational" class="optional">
+  <h2><span class="secnum">3</span> Observational memoization</h2>
+  <p>On 6 repositories / 18 tasks / 72 runs (4,039 cacheable sandbox calls),  Primary (fair) comparison: <b>task-scope observational 17.7%</b> vs history with read-only skip <b>5.8%</b> (≈3.0×). Secondary all-scope vs history_all: 24.9% vs 4.0% (6.2×), reported with the caveat that history keys are per-task and cannot match same-run/cross-task reuse the same way. Same-run 4.7%; cross-task 2.5% (normalized correctness only 93.1% — a risk, not a win). Hits are 99.1% normalized-correct, 98.8% exact, 99.8% write-effects; 9 incorrect. Editor views are 50.5% of observational hits. <b>Negative economic finding:</b> validation cost (104.3&nbsp;s) approximately cancels claimed savings (104.5&nbsp;s; 1.45&nbsp;s/run). On this SWE-style workload, tool execution is not the bottleneck. The technique is classical observational / forward-build memoization (Vesta, Rattle, Bazel), applied to agent <span class="mono">(command, cwd, env)</span> with strace-derived read sets—not a new caching theory. Soundness gaps include no mmap tracking, ignored <span class="mono">/proc</span>, and order-sensitive <span class="mono">find|head</span>/<span class="mono">ls</span>.</p>
+  <figure id="fig-obs">
+    <div class="plot-host" id="plot-obs" data-plot="obs"></div>
+    <figcaption>Figure 3: Hit rate by reuse scope (observational vs history baselines). The fair headline is task-scope vs history_ro. Error bars are 95% bootstrap CIs when present.</figcaption>
+  </figure>
+</section>
 
 <section id="kvm">
-  <h2><span class="secnum">3</span> Firecracker comparison</h2>
+  <h2><span class="secnum">4</span> Firecracker comparison</h2>
   <p>We ran <a href="https://tryjasmine.dev">Jasmine</a> (Firecracker microVMs) on a KVM runner and checkpointed the same sandbox state both ways. A file diff is <b>4.5× to 1,531× smaller</b> than the dirty memory a Firecracker diff snapshot stores. Restoring a typical diff into a warm VM is about as fast as resuming the snapshot (55 vs 65&nbsp;ms at the median). Large diffs are 200–234&nbsp;ms slower, and our prototype’s save is slower too, because it walks the whole filesystem. A real system would read changes from an overlay or block tracking (prototype save median ≈&nbsp;400&nbsp;ms vs pause ≈&nbsp;388&nbsp;ms). All 80 restores reproduced every file byte for byte.</p>
 
   <figure id="fig-state">
     <div class="plot-host" id="plot-state" data-plot="state"></div>
-    <figcaption>Figure 3: Median state size by workload (log scale), dirty memory versus gzipped file diff. Error bars are 95% bootstrap CIs on the mean over 20 trials.</figcaption>
+    <figcaption>Figure 4: Median state size by workload (log scale), dirty memory versus gzipped file diff. Error bars are 95% bootstrap CIs on the mean over 20 trials.</figcaption>
   </figure>
 
   <figure id="fig-latency">
     <div class="plot-host" id="plot-latency" data-plot="latency"></div>
-    <figcaption>Figure 4: End-to-end restore latency: memory resume+first exec versus applying the file diff into a warm pooled VM. Error bars are 95% bootstrap CIs.</figcaption>
+    <figcaption>Figure 5: End-to-end restore latency: memory resume+first exec versus applying the file diff into a warm pooled VM. Error bars are 95% bootstrap CIs.</figcaption>
   </figure>
 
   <div class="table-wrap">
@@ -422,64 +442,71 @@ pre.bib {
 </section>
 
 <section id="design">
-  <h2><span class="secnum">4</span> Design</h2>
-  <p>Diff-first checkpoints, with memory as the fallback:</p>
-  <ol>
-    <li><b>Pool.</b> Keep warm sandboxes restored from a small set of base images
-      (repository plus dependencies).</li>
-    <li><b>After each tool call.</b> If the agent’s shell has no live descendants,
-      the checkpoint is the changed-file diff against the base image plus
-      <span class="mono">cwd</span> and environment; release the sandbox to the pool.
-      Otherwise keep it resident or take a memory snapshot as today.</li>
-    <li><b>On the next tool call.</b> Take any warm sandbox with the right base image,
-      apply the diff, restore <span class="mono">cwd</span> and environment, and run.</li>
-  </ol>
+  <h2><span class="secnum">5</span> Design</h2>
   <p>
-    An idle agent then costs only the storage for its diff, not RAM held while the model
-    thinks. Migrating or forking a sandbox means copying kilobytes. Pool size is set by
-    active tool calls, not open sessions. Change tracking need not walk the filesystem as
-    our prototype does: an overlay upper directory or a reflinked disk with block-level
-    change tracking gives the diff directly.
+    Diff-first checkpoints with memory as the fallback is already the design in Crab,
+    TenonAgent, and shipped FS-only snapshots. We restate it because the measurements
+    support it as the default for SWE-style agents—not because it is new:
   </p>
+  <ol>
+    <li><b>Pool.</b> Warm sandboxes from a small set of base images.</li>
+    <li><b>After each tool call.</b> If the shell has no live descendants, checkpoint
+      the file diff plus <span class="mono">cwd</span>/env and release the sandbox;
+      otherwise keep resident or take a memory snapshot.</li>
+    <li><b>On the next tool call.</b> Apply the diff on any warm sandbox with the right
+      base image.</li>
+  </ol>
 </section>
 
 <section id="limits">
-  <h2><span class="secnum">5</span> Limitations</h2>
+  <h2><span class="secnum">6</span> Limitations and future work</h2>
   <ul>
-    <li><b>Workloads.</b> Two agents (OpenHands, SWE-agent) on Python repositories.
-      Agents that keep a REPL or Jupyter kernel alive, browser agents and long-running
-      dev servers are the fallback case; their frequency elsewhere is unmeasured.</li>
-    <li><b>Horizon.</b> Each fidelity check covers only the next command. Because the
-      diff is cumulative from the base image, it is re-checked at every later checkpoint,
-      but longer-horizon divergence is not tested directly.</li>
-    <li><b>Environment.</b> Replay ran in containers, not VMs, and both copies shared
-      the container’s system packages, which causes some mismatches.</li>
-    <li><b>Detection.</b> Live state is detected by listing descendants of the agent’s
-      shell. Daemons that detach and re-parent to init would be missed; p1’s static scan
-      covers them.</li>
-    <li><b>p7 workloads</b> are synthetic writes sized to the measured distribution plus
-      one real <span class="mono">pip install</span>, not replayed trajectories.</li>
+    <li><b>Workloads.</b> OpenHands and SWE-agent on Python SWE-rebench repos. REPL,
+      browser, and long-running server agents are the fallback case.</li>
+    <li><b>Horizon.</b> Fidelity is next-command only (cumulative diff re-checked later,
+      not as one multi-step trial).</li>
+    <li><b>Environment.</b> p1–p6 in containers sharing system packages; p7 synthetic
+      sizes plus one real <span class="mono">pip install</span>.</li>
+    <li><b>E3.</b> Shadow offline replay; incomplete tracing (no mmap, <span class="mono">/proc</span>
+      ignored); validation cost ≈ savings on this corpus.</li>
+    <li><b>Detection.</b> Live state via shell descendants; p1 text scan covers many
+      detach-to-init cases.</li>
   </ul>
+  <p>
+    <b>Most promising next experiments:</b> (1)&nbsp;online serving on expensive-tool /
+    GPU-blocked workloads where TVCache’s regime applies; (2)&nbsp;sound tracers with cheap
+    fingerprints so validation ≪ savings; (3)&nbsp;VM-less allowlisted read path for
+    editor/view-heavy call mixes; (4)&nbsp;full TVCache LPM+fork baseline with task-scope
+    always primary.
+  </p>
 </section>
 
 <section id="refs">
   <h2>References</h2>
   <ol class="refs">
-    <li>Y.&nbsp;Dong et al. DeltaBox: Scaling stateful AI agents with millisecond-level sandbox checkpoint/rollback. arXiv:2605.22781, 2026.</li>
-    <li>Wu et al. Crab: A semantics-aware checkpoint/restore runtime for agent sandboxes. arXiv:2604.28138, 2026.</li>
-    <li>M.&nbsp;Li et al. AgentZip: memory compression for AI agent sandboxes. arXiv:2609.11294, 2026.</li>
-    <li>TideSand: Performance-accurate sandbox multiplexing for LLM agents. arXiv:2611.31118, 2026.</li>
-    <li>Tide: Reclaiming phased memory in agent microVMs. arXiv:2609.40082, 2026.</li>
-    <li>Y.&nbsp;Zhang, R.&nbsp;Yang et al. SpecBox: Speculative sandbox scheduling for efficient LLM agent serving. arXiv:2607.23933, 2026.</li>
-    <li>DeepSeek Elastic Compute (DSec): A sandbox infrastructure for effective agentic training at scale. arXiv:2609.22978, 2026.</li>
-    <li>I.&nbsp;Badertdinov et al. SWE-rebench: An automated pipeline for task collection and decontaminated evaluation of software engineering agents. arXiv:2505.20411, 2025.</li>
-    <li>Jasmine: open-source Firecracker sandboxes for AI agents. <a href="https://github.com/arjunkshah12345-hash/jasmine-sandbox">github.com/arjunkshah12345-hash/jasmine-sandbox</a>.</li>
-    <li>Code and data for this paper. <a href="https://github.com/arjunkshah12345-hash/agent-sandbox-memory">github.com/arjunkshah12345-hash/agent-sandbox-memory</a>.</li>
+    <li>Y.&nbsp;Dong et al. DeltaBox. arXiv:2605.22781, 2026.</li>
+    <li>Wu et al. Crab. arXiv:2604.28138, 2026.</li>
+    <li>M.&nbsp;Li et al. AgentZip. arXiv:2609.11294, 2026.</li>
+    <li>TideSand. arXiv:2611.31118, 2026.</li>
+    <li>Tide. arXiv:2609.40082, 2026.</li>
+    <li>Y.&nbsp;Zhang, R.&nbsp;Yang et al. SpecBox. arXiv:2607.23933, 2026.</li>
+    <li>DSec. arXiv:2609.22978, 2026.</li>
+    <li>I.&nbsp;Badertdinov et al. SWE-rebench. arXiv:2505.20411, 2025.</li>
+    <li>Kumar et al. TVCache. ICML 2026. arXiv:2602.10986.</li>
+    <li>BunshinRL. arXiv:2611.10453, 2026.</li>
+    <li>A.&nbsp;Heydon, R.&nbsp;Levin, Y.&nbsp;Yu. Caching function calls using precise dependencies. PLDI 2000.</li>
+    <li>Spall, Mitchell, Tobin-Hochstadt. Build scripts with perfect dependencies. OOPSLA 2020.</li>
+    <li>Bazel remote caching. <a href="https://bazel.build/remote/caching">bazel.build/remote/caching</a>.</li>
+    <li>Saxena et al. Medes. EuroSys 2022.</li>
+    <li>Ustiugov et al. REAP / vHive. ASPLOS 2021. arXiv:2101.09355.</li>
+    <li>TenonAgent. arXiv:2611.00051, 2026.</li>
+    <li>Jasmine. <a href="https://github.com/arjunkshah12345-hash/jasmine-sandbox">github.com/arjunkshah12345-hash/jasmine-sandbox</a>.</li>
+    <li>Code and data. <a href="https://github.com/arjunkshah12345-hash/agent-sandbox-memory">github.com/arjunkshah12345-hash/agent-sandbox-memory</a>.</li>
   </ol>
   <p style="margin-top:1.2em"><b>Cite.</b></p>
-<pre class="bib">@misc{shah2026agentsandboxes,
-  title  = {Agent Sandboxes Rarely Need Their Memory:
-            Diff-first Checkpoints for AI Coding Agents},
+<pre class="bib">@misc{shah2026agentsandboxneed,
+  title  = {What Does an AI Agent's Sandbox Need?
+            Live State, File Diffs, and Observational Memoization in 147k Runs},
   author = {Shah, Arjun},
   year   = {2026},
   url    = {https://github.com/arjunkshah12345-hash/agent-sandbox-memory}
@@ -1011,7 +1038,7 @@ pre.bib {
 
 </script>
 <script>
-const DATA = {"cdf":[67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,262,466,469,472,608,722,769,793,865,909,944,957,970,990,1002,1041,1111,1187,1238,1254,1286,1368,1430,1520,1562,1598,1743,1819,1883,1955,2054,2098,2124,2166,2252,2507,2627,2729,2821,2968,3013,3146,3224,3355,3401,3487,3638,3656,3781,3811,4052,4203,4312,4516,4637,4660,4804,4945,5245,5262,5381,5514,5549,5638,5657,5762,5853,5954,6010,6058,6088,6191,6289,6365,6414,6458,6681,6714,6777,6799,6841,7016,7211,7243,7390,7489,7629,7681,7883,7978,8078,8284,8427,8562,8715,8817,8910,9041,9103,9215,9418,9460,9580,9768,9973,9992,10050,10102,10241,10280,10478,10535,10889,10933,11138,11162,11271,11373,11563,11580,11654,11844,11882,11972,12082,12449,12535,12597,12712,12813,13238,13311,13315,13319,13338,13428,13625,13704,13991,14162,14499,14710,14924,15174,15458,15621,15672,15932,16014,16044,16236,16454,16566,16713,17099,17229,17370,17573,17714,17849,18007,18228,18326,18478,18622,18787,18959,19225,19597,19842,20377,20530,20644,20769,21289,21508,21698,21846,21904,22047,22264,22317,22391,22703,22708,22952,23283,23999,24411,24601,24793,25138,25936,26130,26564,27017,27721,27872,28329,28593,28805,29327,29492,29840,29884,29956,30224,30357,30577,30766,31235,31546,31842,32308,32593,32669,32851,33603,33902,34175,34798,34999,35262,35278,36593,37509,37776,39139,39197,40685,41904,41957,42152,43281,44523,45095,46293,46925,47039,47796,49374,49541,52568,53447,54295,57364,58292,60434,60614,63859,65921,67868,70933,71298,71581,74086,76150,84790,85420,90167,93348,104684,108020,111480,128340,129868,135410,146095,150399,151270,155701,162481,166035,173502,175079,222743,229313,234113,291168,305665,352139,361835,420905,426269,430849,437963,444162,452587,459522,509256,631832,900189,919805,1023026,1023454,1026147,1027389,1030658,1037952,1044875,1045606,1050519,1125230,1396028,1451405,1464914,1520519,1523002,1702972,1732148,3506967,7378585,12395676,17242309,17254451,20625812,40677801],"cdfN":1200,"fidelity":{"categories":["p4","p5","p6"],"series":[{"label":"Identical next-command output","values":[0.9891666666666667,0.9941666666666668,0.995]}]},"p7":{"categories":["p50","p90","p99","pip install"],"state":[{"label":"Dirty memory","values":[17276928.0,17909760.0,55281664.0,102967296.0],"lo":[17187840,17793638.4,53889638.4,103126630.4],"hi":[17584947.2,18185420.8,55644160,106086809.6]},{"label":"File diff","values":[11284.5,230179.5,12420732.0,3734543.0],"lo":[11282.25,230177.9,12420674.6,3734336.8],"hi":[11285.2,230184.15,12420763.45,3734601]}],"latency":[{"label":"Memory resume+exec","values":[64.67,65.89500000000001,114.075,108.16999999999999],"lo":[63.914500000000004,67.473,97.054,102.748],"hi":[68.7175,87.4395,118.407,114.1625]},{"label":"Diff \u2192 warm VM","values":[55.285,76.11,313.90999999999997,342.04499999999996],"lo":[54.8965,74.2315,306.78200000000004,337.7525],"hi":[58.1775,78.7015,322.062,350.31]}]},"q1":null,"e3":null,"p1":{"openhands":{"traj":67074,"steps":4316760,"steps_live":10565,"live_pct":0.2447437429924295,"never_live_pct":91.77028356740317,"shell_pct":49.12091476014418},"sweagent":{"traj":80036,"steps":2114505,"steps_live":1075,"live_pct":0.0508393217325095,"never_live_pct":99.76635514018692,"shell_pct":1.0457293787434885}}};
+const DATA = {"cdf":[67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,262,466,469,472,608,722,769,793,865,909,944,957,970,990,1002,1041,1111,1187,1238,1254,1286,1368,1430,1520,1562,1598,1743,1819,1883,1955,2054,2098,2124,2166,2252,2507,2627,2729,2821,2968,3013,3146,3224,3355,3401,3487,3638,3656,3781,3811,4052,4203,4312,4516,4637,4660,4804,4945,5245,5262,5381,5514,5549,5638,5657,5762,5853,5954,6010,6058,6088,6191,6289,6365,6414,6458,6681,6714,6777,6799,6841,7016,7211,7243,7390,7489,7629,7681,7883,7978,8078,8284,8427,8562,8715,8817,8910,9041,9103,9215,9418,9460,9580,9768,9973,9992,10050,10102,10241,10280,10478,10535,10889,10933,11138,11162,11271,11373,11563,11580,11654,11844,11882,11972,12082,12449,12535,12597,12712,12813,13238,13311,13315,13319,13338,13428,13625,13704,13991,14162,14499,14710,14924,15174,15458,15621,15672,15932,16014,16044,16236,16454,16566,16713,17099,17229,17370,17573,17714,17849,18007,18228,18326,18478,18622,18787,18959,19225,19597,19842,20377,20530,20644,20769,21289,21508,21698,21846,21904,22047,22264,22317,22391,22703,22708,22952,23283,23999,24411,24601,24793,25138,25936,26130,26564,27017,27721,27872,28329,28593,28805,29327,29492,29840,29884,29956,30224,30357,30577,30766,31235,31546,31842,32308,32593,32669,32851,33603,33902,34175,34798,34999,35262,35278,36593,37509,37776,39139,39197,40685,41904,41957,42152,43281,44523,45095,46293,46925,47039,47796,49374,49541,52568,53447,54295,57364,58292,60434,60614,63859,65921,67868,70933,71298,71581,74086,76150,84790,85420,90167,93348,104684,108020,111480,128340,129868,135410,146095,150399,151270,155701,162481,166035,173502,175079,222743,229313,234113,291168,305665,352139,361835,420905,426269,430849,437963,444162,452587,459522,509256,631832,900189,919805,1023026,1023454,1026147,1027389,1030658,1037952,1044875,1045606,1050519,1125230,1396028,1451405,1464914,1520519,1523002,1702972,1732148,3506967,7378585,12395676,17242309,17254451,20625812,40677801],"cdfN":1200,"fidelity":{"categories":["p4","p5","p6"],"series":[{"label":"Identical next-command output","values":[0.9891666666666667,0.9941666666666668,0.995]}]},"p7":{"categories":["p50","p90","p99","pip install"],"state":[{"label":"Dirty memory","values":[17276928.0,17909760.0,55281664.0,102967296.0],"lo":[17187840,17793638.4,53889638.4,103126630.4],"hi":[17584947.2,18185420.8,55644160,106086809.6]},{"label":"File diff","values":[11284.5,230179.5,12420732.0,3734543.0],"lo":[11282.25,230177.9,12420674.6,3734336.8],"hi":[11285.2,230184.15,12420763.45,3734601]}],"latency":[{"label":"Memory resume+exec","values":[64.67,65.89500000000001,114.075,108.16999999999999],"lo":[63.914500000000004,67.473,97.054,102.748],"hi":[68.7175,87.4395,118.407,114.1625]},{"label":"Diff \u2192 warm VM","values":[55.285,76.11,313.90999999999997,342.04499999999996],"lo":[54.8965,74.2315,306.78200000000004,337.7525],"hi":[58.1775,78.7015,322.062,350.31]}]},"q1":null,"e3":{"categories":["all","repo","run","task"],"series":[{"label":"Observational","values":[0.24907155236444664,0.02500618965090369,0.047288932904184205,0.17677642980935876],"lo":[0.228947,0.015538,0.038374,0.161828],"hi":[0.284102,0.039146,0.056137,0.205909]},{"label":"history_all","values":[0.040356523892052486,0.040356523892052486,0.040356523892052486,0.040356523892052486]},{"label":"history_ro","values":[0.05843030453082446,0.05843030453082446,0.05843030453082446,0.05843030453082446]}]},"p1":{"openhands":{"traj":67074,"steps":4316760,"steps_live":10565,"live_pct":0.2447437429924295,"never_live_pct":91.77028356740317,"shell_pct":49.12091476014418},"sweagent":{"traj":80036,"steps":2114505,"steps_live":1075,"live_pct":0.0508393217325095,"never_live_pct":99.76635514018692,"shell_pct":1.0457293787434885}}};
 
 (function () {
   "use strict";

@@ -432,9 +432,9 @@ if q1:
     q1_section = f"""
 <section id="workload" class="optional">
   <h2><span class="secnum">{{{{secWorkload}}}}</span> Workload characterization</h2>
-  <p>Tool-call taxonomy and cross-run execution memoization over the same public
-  trajectory sets (OpenHands and SWE-agent), keyed by sandbox state and call
-  arguments as pre-registered in H1.{hit_txt}</p>
+  <p>Tool-call taxonomy and history-keyed cross-run memoization over the public
+  trajectories (H1 <em>measurement only</em>). The mechanism is anticipated by
+  TVCache and BunshinRL; we do not claim it as novel.{hit_txt}</p>
   <figure id="fig-taxonomy">
     <div class="plot-host" id="plot-taxonomy" data-plot="taxonomy"></div>
     <figcaption>Figure {{{{figTaxonomy}}}}: Sandbox tool-call taxonomy by framework (counts from <span class="mono">q1</span>).</figcaption>
@@ -507,17 +507,126 @@ if e3:
             series.append({"label": b.get("label") or b.get("name") or "History", "values": bvals})
 
     e3_chart = {"categories": cats, "series": series} if cats else None
-    lede = e3.get("lede") or e3.get("text") or (
-        "Observational (read-set-validated) memoization versus history-keyed reuse, "
-        "measured by replaying recorded OpenHands tool calls under strace (H2 / E3)."
+
+    by = e3.get("by_scope") or {}
+    if isinstance(by, list):
+        by = {r.get("scope"): r for r in by if isinstance(r, dict)}
+    base = e3.get("baselines") or {}
+    if isinstance(base, list):
+        base = {(b.get("label") or b.get("name")): b for b in base}
+
+    def _hr(block, default=None):
+        if not isinstance(block, dict):
+            return default
+        return block.get("hit_rate")
+
+    task_hr = _hr(by.get("task"))
+    all_hr = _hr(by.get("all"))
+    run_hr = _hr(by.get("run"))
+    repo_hr = _hr(by.get("repo"))
+    hist_all = _hr(base.get("history_all"))
+    hist_ro = _hr(base.get("history_ro"))
+    fair = (task_hr / hist_ro) if task_hr is not None and hist_ro else None
+    all_vs = (all_hr / hist_all) if all_hr is not None and hist_all else None
+
+    # Economics from raw jsonl when present
+    saved = tval = None
+    editor_share = None
+    e3_path = os.path.join(RES, "e3.jsonl")
+    if os.path.exists(e3_path):
+        saved = tval = 0.0
+        obs_hits = editor_hits = 0
+        for line in open(e3_path):
+            row = json.loads(line)
+            for c in row.get("calls") or []:
+                if c.get("kind") == "skip" or not c.get("cacheable"):
+                    continue
+                tval += float(c.get("t_val") or 0)
+                if "obs" not in c:
+                    continue
+                o = c["obs"]
+                obs_hits += 1
+                if o.get("ok_n"):
+                    saved += float(o.get("saved") or 0)
+                cmd = c.get("cmd") or ""
+                if c.get("tool") == "str_replace_editor" and (
+                    c.get("ro") or cmd.startswith("editor:view")
+                ):
+                    editor_hits += 1
+        editor_share = (100.0 * editor_hits / obs_hits) if obs_hits else None
+        n_runs = e3.get("n_runs") or 1
+        save_per = saved / n_runs if saved is not None else None
+    else:
+        save_per = None
+
+    all_block = by.get("all") or {}
+    repo_block = by.get("repo") or {}
+    corr = all_block.get("correct_norm")
+    corr_x = all_block.get("correct_exact")
+    corr_w = all_block.get("correct_writes")
+    repo_corr = repo_block.get("correct_norm")
+    n_bad = e3.get("n_incorrect_obs")
+
+    fair_txt = ""
+    if fair is not None and task_hr is not None and hist_ro is not None:
+        fair_txt = (
+            f" Primary (fair) comparison: <b>task-scope observational "
+            f"{task_hr*100:.1f}%</b> vs history with read-only skip "
+            f"<b>{hist_ro*100:.1f}%</b> (≈{fair:.1f}×). "
+        )
+    sec_txt = ""
+    if all_vs is not None and all_hr is not None and hist_all is not None:
+        sec_txt = (
+            f"Secondary all-scope vs history_all: {all_hr*100:.1f}% vs "
+            f"{hist_all*100:.1f}% ({all_vs:.1f}×), reported with the caveat that "
+            f"history keys are per-task and cannot match same-run/cross-task reuse the same way. "
+        )
+    scope_txt = ""
+    if run_hr is not None and repo_hr is not None:
+        scope_txt = (
+            f"Same-run {run_hr*100:.1f}%; cross-task {repo_hr*100:.1f}"
+            f"{f'% (normalized correctness only {repo_corr*100:.1f}% — a risk, not a win)' if repo_corr is not None else '%'}. "
+        )
+    corr_txt = ""
+    if corr is not None:
+        corr_txt = (
+            f"Hits are {corr*100:.1f}% normalized-correct"
+            f"{f', {corr_x*100:.1f}% exact' if corr_x is not None else ''}"
+            f"{f', {corr_w*100:.1f}% write-effects' if corr_w is not None else ''}"
+            f"{f'; {n_bad} incorrect' if n_bad is not None else ''}. "
+        )
+    triv_txt = ""
+    if editor_share is not None:
+        triv_txt = f"Editor views are {editor_share:.1f}% of observational hits. "
+    econ_txt = ""
+    if saved is not None and tval is not None:
+        econ_txt = (
+            f"<b>Negative economic finding:</b> validation cost ({tval:.1f}&nbsp;s) "
+            f"approximately cancels claimed savings ({saved:.1f}&nbsp;s"
+            f"{f'; {save_per:.2f}&nbsp;s/run' if save_per is not None else ''}). "
+            f"On this SWE-style workload, tool execution is not the bottleneck. "
+        )
+    mech_txt = (
+        "The technique is classical observational / forward-build memoization "
+        "(Vesta, Rattle, Bazel), applied to agent <span class=\"mono\">(command, cwd, env)</span> "
+        "with strace-derived read sets—not a new caching theory. Soundness gaps include "
+        "no mmap tracking, ignored <span class=\"mono\">/proc</span>, and order-sensitive "
+        "<span class=\"mono\">find|head</span>/<span class=\"mono\">ls</span>."
     )
+
+    lede = (
+        f"On {e3.get('n_repos', '?')} repositories / {e3.get('n_tasks', '?')} tasks / "
+        f"{e3.get('n_runs', '?')} runs ({fmt_int(int(e3.get('n_cacheable') or 0))} cacheable "
+        f"sandbox calls), {fair_txt}{sec_txt}{scope_txt}{corr_txt}{triv_txt}{econ_txt}{mech_txt}"
+    )
+
     e3_section = f"""
 <section id="observational" class="optional">
   <h2><span class="secnum">{{{{secObs}}}}</span> Observational memoization</h2>
   <p>{lede}</p>
   <figure id="fig-obs">
     <div class="plot-host" id="plot-obs" data-plot="obs"></div>
-    <figcaption>Figure {{{{figObs}}}}: Hit rate by reuse scope. Error bars are 95% bootstrap CIs when present in the summary.</figcaption>
+    <figcaption>Figure {{{{figObs}}}}: Hit rate by reuse scope (observational vs history baselines). The fair headline is task-scope vs history_ro. Error bars are 95% bootstrap CIs when present.</figcaption>
   </figure>
 </section>
 """.strip()

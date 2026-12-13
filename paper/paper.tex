@@ -13,11 +13,11 @@
 \setlist{nosep,leftmargin=1.2em}
 \emergencystretch=2em
 \definecolor{leaf}{HTML}{4f8a1f}
-\definecolor{bud}{HTML}{c9567f}
+\definecolor{ink}{HTML}{1a3a6b}
 \input{numbers}
 
-\title{\textbf{Agent Sandboxes Rarely Need Their Memory}\\[2pt]
-\large Diff-first checkpoints for AI coding agents, measured on 147k real runs}
+\title{\textbf{What Does an AI Agent's Sandbox Need?}\\[2pt]
+\large Live State, File Diffs, and Observational Memoization in 147k Runs}
 \author{Arjun Shah\\ Jasmine (\url{https://tryjasmine.dev})}
 \date{December 2026}
 
@@ -25,140 +25,181 @@
 \maketitle
 
 \begin{abstract}
-Systems that host AI agents keep each agent's sandbox alive, or snapshot its
-memory, between tool calls. We ask how often that memory actually matters.
-A static scan of \pOneRuns{} public agent runs (\pOneCalls{} tool calls) finds that
-at most 0.24\% of steps can leave a process running after they return. Replaying
-\pSixRuns{} runs (\pSixSteps{} steps) inside their real repositories, only
-\pSixLive{} steps (\pSixLivePct\%) did. At \pSixN{} random checkpoints we rebuild the
-sandbox from only the base image, a gzipped diff of changed files (median
-\pSixGzMed) and the shell's working directory and environment, then run the agent's
-next real command in both copies. Normalized outputs are byte-identical
-\pSixSame{} times (\pSixPct\%); every remaining mismatch is attributed to the test
-environment, a correctly flagged live process, or an inconclusive reference.
-Saving takes \pSixCkptMed{} and restoring \pSixApplyMed{} (medians). On a KVM host
-running Firecracker microVMs, a file-diff checkpoint is 4.5--1,500$\times$
-smaller than the dirty memory a diff snapshot must store, and restoring a typical
-checkpoint into a pre-warmed sandbox matches resuming the snapshot (55 vs.\ 65\,ms
-median), though large checkpoints restore 200--230\,ms slower. We argue that agent
-sandboxes should checkpoint as file diffs by default and fall back to memory
-snapshots only for the rare step that leaves something running.
+Hosting platforms for AI coding agents keep sandboxes resident or snapshot their
+memory between tool calls. We ask, with measurements rather than a new checkpoint
+protocol, what state those sandboxes actually need. A static scan of
+\pOneRuns{} public OpenHands and SWE-agent runs (\pOneCalls{} tool calls) bounds
+live post-step processes at \pOneOhLivePct\% / \pOneSwLivePct\% of steps; replay of
+\pSixRuns{} runs finds \pSixLive{} live steps of \pSixSteps{} (\pSixLivePct\%). At
+\pSixN{} random checkpoints, restoring a gzipped file diff (median \pSixGzMed)
+plus shell cwd/env reproduces the agent's next command with normalized
+byte-identical output \pSixSame{} times (\pSixPct\%). On the same KVM host, that
+diff is \pSevenRatioLo--\pSevenRatioHi$\times$ smaller than Firecracker dirty
+memory for the same state. These results confirm and extend Crab and DeltaBox at
+public scale; they are not a new insight about filesystem-first checkpoints.
+
+We then apply classical observational (read-set-validated) memoization---the
+technique of Vesta and Rattle---to agent tool calls (E3: \eThreeRepos{} repos,
+\eThreeTasks{} tasks, \eThreeRuns{} runs, \eThreeCalls{} cacheable calls). Under
+the fairest same-task comparison, observational hits are \eThreeTaskHit\% versus
+\eThreeHistRoHit\% for a TVCache-style history key with read-only skip
+(\eThreeFairRatio$\times$). All-scope reuse including same-run and cross-task is
+\eThreeAllHit\% versus \eThreeHistHit\% history-default (\eThreeAllVsHist$\times$),
+reported only as a secondary figure with that caveat. Hits are \eThreeAllNorm\%
+normalized-correct, \eThreeAllExact\% exact, \eThreeAllWrites\% write-effect
+correct; \eThreeIncorrect{} are incorrect, including
+\eThreeStrictWrongRun{} same-run hits that matched strict mtime fingerprints yet
+diverged. Editor views are \eThreeEditorShare\% of hits. Validation cost
+(\eThreeValSec\,s) approximately cancels claimed savings (\eThreeSavedSec\,s;
+\eThreeSavePerRun\,s/run): on this SWE-style workload, tool execution is not the
+bottleneck. History-keyed memoization was anticipated by TVCache/BunshinRL; an
+E2 pilot hit only $\sim$1\%. We state threats, limitations, and the experiments
+that would make observational reuse a systems win.
 \end{abstract}
 
 \section{Introduction}
-An AI coding agent alternates between model inference, which takes seconds, and
-tool calls in a sandbox, which usually take milliseconds to seconds. Between calls
-the sandbox is idle. Today's platforms keep that sandbox resident, or save it as a
-VM memory snapshot so it can be resumed later, forked for tree search, or rolled
-back. A line of recent systems makes those memory snapshots cheaper:
-checkpointing in milliseconds with CRIU and a delta filesystem
-(DeltaBox~\cite{deltabox}), hiding checkpoint latency behind model inference
-(Crab~\cite{crab}), compressing idle sandbox memory against a shared template
-(AgentZip~\cite{agentzip}), multiplexing sandboxes (TideSand~\cite{tidesand}),
-or preparing sandboxes speculatively during decoding (SpecBox~\cite{specbox}).
+An AI coding agent alternates between model inference and tool calls in a sandbox.
+Between calls the sandbox is idle. Platforms keep it resident or save a VM memory
+snapshot so it can be resumed, forked for tree search, or rolled back. Recent
+systems make those snapshots cheaper: DeltaBox~\cite{deltabox} (CRIU + delta
+filesystem), Crab~\cite{crab} (adaptive fs/process checkpoints overlapped with
+inference), AgentZip~\cite{agentzip}, TideSand~\cite{tidesand}, SpecBox~\cite{specbox},
+and production disk-diff checkpoints (DSec~\cite{dsec}; E2B/Modal/Cloudflare
+filesystem snapshots).
 
-We ask a prior question: \emph{between tool calls, does the sandbox hold anything in
-memory that the agent will need?} If a step leaves no process running, everything
-the next step can observe lives in the filesystem and in the shell's working
-directory and environment. That state can be captured as a small file diff and
-replayed onto \emph{any} sandbox booted from the same base image. Memory then stops
-being the unit of state, and an idle agent costs storage for a few kilobytes
-instead of RAM or a memory snapshot.
+We treat the \emph{measurement} questions as primary. How often does a step leave
+process state that a file image cannot reconstruct? How faithfully does a small
+file diff plus shell cwd/env reproduce the next command? How does that diff
+compare, on the same host, to Firecracker dirty-memory snapshots? Separately, can
+classical observational memoization reuse tool results across agent rollouts more
+often than history-prefix keys---and does that save wall time after validation?
 
-\paragraph{Contributions.}
-\begin{itemize}
-\item A trace study of \pOneRuns{} OpenHands and SWE-agent runs bounding how often
-a step can leave live state behind (\S\ref{sec:p1}).
-\item A replay study measuring how much each step writes and whether a sandbox
-rebuilt from a file diff reproduces the agent's next command, at \pSixN{}
-checkpoints across \pSixRuns{} runs (\S\ref{sec:fid}).
-\item A same-host comparison against Firecracker diff snapshots in
-Jasmine~\cite{jasmine}, an open-source microVM sandbox, covering state size and
-save and restore latency (\S\ref{sec:kvm}).
-\item A design, diff-first checkpoints with a memory fallback, and its
-limitations (\S\ref{sec:design}, \S\ref{sec:limits}).
-\end{itemize}
+\paragraph{Contributions (with status).}
+\begin{enumerate}[leftmargin=1.4em]
+\item \textbf{Large-scale live-state and diff-fidelity measurement}
+(\S\ref{sec:live}--\S\ref{sec:fid}). Empirical scale on public trajectories;
+positioned as confirming/extending Crab and DeltaBox, not as a new insight that
+filesystem-first checkpoints suffice for SWE-style agents.
+\item \textbf{Same-host Firecracker comparison} (\S\ref{sec:kvm}). Size and
+latency of file diffs versus Jasmine/Firecracker Diff snapshots for matched
+workloads.
+\item \textbf{Observational memoization of agent tool calls} (\S\ref{sec:e3}).
+The algorithm is Vesta~\cite{vesta} / Rattle~\cite{rattle} / forward build caching
+applied to \texttt{(command, cwd, env)} with strace-derived read sets. We report
+E3 with fair baselines as primary (task-scope vs.\ history with RO skip) and
+all-scope ratios as secondary; correctness, soundness gaps, trivial-hit share,
+and a \emph{negative economic} finding on this corpus.
+\item \textbf{Negative results} (\S\ref{sec:neg}). History-keyed memoization
+(H1) is anticipated by TVCache~\cite{tvcache} and BunshinRL~\cite{bunshin};
+an E2 pilot hits only $\sim$1\% of executions.
+\end{enumerate}
 All code and raw results are public~\cite{artifact}.
 
-\section{Related work}
-\textbf{Agent sandbox checkpointing.} DeltaBox~\cite{deltabox} builds a Firecracker
-sandbox with a delta filesystem and a CRIU extension and reports
-millisecond-scale checkpoint and rollback. Crab~\cite{crab} infers
-recovery-relevant state from OS-visible effects at turn boundaries, overlaps
-checkpoints with model inference, and reports that up to 87\% of turns need no
-checkpoint at all. Our replay agrees with that observation (80\% of steps change no
-files) and pushes it further: even when a step does change state, it is almost
-always file state that can be moved to a different sandbox.
-\textbf{Idle sandbox memory.} AgentZip~\cite{agentzip} compresses sandbox memory
-against templates and siblings; Tide~\cite{tide} reclaims phased memory in agent
-microVMs; TideSand~\cite{tidesand} multiplexes agent sandboxes.
-\textbf{Scheduling and infrastructure.} SpecBox~\cite{specbox} prepares sandboxes
-speculatively; DSec~\cite{dsec} describes a production sandbox platform for agentic
-training that reclaims idle resources.
-These systems keep the memory image as the unit of state, or treat memory as the
-thing to shrink. We measure how rarely the memory image is needed.
+\section{Related work}\label{sec:rw}
+\paragraph{Agent sandbox checkpointing.}
+Crab~\cite{crab} classifies turn effects (none / filesystem / process / full),
+uses ZFS + CRIU adaptively, and reports that $>75\%$ of turns are stateless and
+that SWE-bench trajectories rarely need full process checkpoints. DeltaBox~\cite{deltabox}
+tracks filesystem and process deltas; a large share of checkpoints are classified
+read-only, and fs deltas are orders of magnitude smaller than memory deltas per
+step. TenonAgent~\cite{tenon} separates logical lifetime from the physical
+sandbox and tears down when no required state lives only in live processes.
+TideSand~\cite{tidesand} multiplexes sandboxes with speculative swap and selective
+CRIU rollback. AgentZip~\cite{agentzip} compresses idle sandbox memory; Tide~\cite{tide}
+reclaims phased microVM memory; SpecBox~\cite{specbox} prepares sandboxes
+speculatively; DSec~\cite{dsec} ships incremental disk snapshots
+(\texttt{pack\_diff}) and memory pause. Shipped products already offer filesystem-only
+persistence (E2B \texttt{mode: filesystem}, Modal filesystem snapshots as
+diffs from a base image, Cloudflare idle FS snapshots). Our live-state and
+diff-fidelity numbers sit in this line as a \emph{public, large-scale} confirmation
+with a next-command byte-identity test---not as a new checkpoint design.
 
-\section{Method}
-\paragraph{Data.} We use two public trajectory sets:
-\texttt{nebius/SWE-rebench-openhands-trajectories} (67,074 OpenHands runs on
-SWE-rebench~\cite{swerebench} tasks, 4.32M tool calls) and
-\texttt{nebius/SWE-agent-trajectories} (80,036 runs, 2.11M calls).
+\paragraph{Tool-call and trajectory caching.}
+TVCache~\cite{tvcache} (ICML 2026) caches tool results under tool-call history with
+longest-prefix matching and optional sandbox snapshots on partial matches.
+BunshinRL~\cite{bunshin} combines tool-call-prefix caching with workspace forking
+for agentic RL. Neither tracks read sets or reuses across tasks. Declared-dependency
+tool caches and result stores appear in adjacent agent-infra work; we do not claim
+novelty for history keys.
 
-\paragraph{p1: static scan.} Every tool call is scanned for constructs that can
-outlive the step: background \texttt{\&}, daemons and servers, commands still
-running at the agent's timeout, input typed into a running process, and
-interpreter cells. This is an upper bound on live state.
+\paragraph{Classical observational memoization.}
+Vesta~\cite{vesta} caches function calls using precise dependencies. Rattle~\cite{rattle}
+builds scripts with syscall-traced perfect dependencies. Bazel remote
+caching~\cite{bazel} memoizes actions on command + input digests. Our E3 keys are
+this idea pointed at agent argv. Medes~\cite{medes} and REAP~\cite{reap} address
+idle/cold-start memory working sets in serverless settings; they motivate why
+memory snapshots are expensive, not how to key agent tool outputs.
 
-\paragraph{p2--p6: replay.} We check out each run's repository at its SWE-rebench
-base commit with its virtualenv installed, which stands in for a pooled base
-image, and replay the agent's tool calls in a persistent bash shell. At four
-random bash steps per run we take a checkpoint: a gzip tarball of every file under
-the workspace and virtualenv that differs from the base image, a gzipped map of
-changed directory mtimes, the list of deleted paths, and the shell's \texttt{cwd} and
-environment. We restore it into a fresh copy of the base image, run the agent's
-\emph{next real command} in both the original and the restored sandbox, and compare
-outputs after normalizing timings, addresses, temporary paths, PIDs and hashes.
-We also list live descendants of the agent's shell at each checkpoint. p4 is the
-first run at full scale; p5 fixes two capture bugs p4 exposed; p6 fixes a third.
-Runs execute on Kaggle CPU containers without KVM.
+\section{Method}\label{sec:method}
+\paragraph{Data.}
+OpenHands trajectories on SWE-rebench~\cite{swerebench}
+(\texttt{nebius/SWE-rebench-\allowbreak openhands-trajectories}:
+\pOneOhTraj{} runs, \pOneOhSteps{} tool calls) and SWE-agent trajectories
+(\texttt{nebius/SWE-agent-\allowbreak trajectories}:
+\pOneSwTraj{} runs, \pOneSwSteps{} calls).
 
-\paragraph{p7: same-host comparison.} On a GitHub Actions runner with
-\texttt{/dev/kvm}, we run Jasmine~\cite{jasmine}, which restores Firecracker microVMs
-from snapshots and pauses them with Firecracker \emph{Diff} snapshots of dirty pages
-merged onto a reflink copy of the base memory. For each workload one sandbox runs an
-agent-like step and is then checkpointed both ways (\S\ref{sec:kvm}).
+\paragraph{p1: static live-state scan.}
+Every tool call is scanned for constructs that can outlive the step: background
+\texttt{\&}, daemons, still-running timeouts, input into a live process, and
+interpreter cells. This is an upper bound.
 
-\section{How often is memory needed?}\label{sec:p1}
+\paragraph{p2--p6: replay and diff fidelity.}
+We check out each run's repository at its SWE-rebench base commit with its
+virtualenv (standing in for a pooled base image) and replay tool calls in a
+persistent bash shell. At four random bash steps per run we checkpoint: a gzip
+tarball of files under the workspace and virtualenv that differ from the base,
+directory mtimes, deletions, and shell cwd/env. We restore into a fresh base
+copy, run the agent's \emph{next real command} in both copies, and compare after
+normalizing timings, addresses, temporary paths, PIDs, and hashes. Live
+descendants of the agent shell are listed at each checkpoint. p4 is full scale;
+p5--p6 fix capture bugs p4--p5 exposed. Runs execute on Kaggle CPU containers
+without KVM.
+
+\paragraph{p7: Firecracker comparison.}
+On a GitHub Actions runner with \texttt{/dev/kvm}, Jasmine~\cite{jasmine} pauses
+Firecracker microVMs with Diff snapshots of dirty pages and, for the same state,
+captures an in-guest file tarball restored into fresh or warm VMs (\S\ref{sec:kvm}).
+
+\paragraph{E3: observational memoization.}
+On a multi-task, multi-run OpenHands subset we re-execute recorded calls under
+\texttt{strace}, shadow-lookup observational and history caches before each call,
+then always execute for ground truth (\S\ref{sec:e3}).
+
+\section{How often is memory needed?}\label{sec:live}
 \begin{table}[t]\centering\footnotesize
 \begin{tabular}{lrr}\toprule
  & OpenHands & SWE-agent\\\midrule
-Steps that may leave a process & 0.24\% & 0.05\%\\
-Runs that never do & 91.8\% & 99.8\%\\
-Steps that change shell state & 49\% & 1\%\\\bottomrule
+Steps that may leave a process & \pOneOhLivePct\% & \pOneSwLivePct\%\\
+Runs that never do & \pOneOhNever\% & \pOneSwNever\%\\
+Steps that change shell state & \pOneOhShell\% & \pOneSwShell\%\\\bottomrule
 \end{tabular}
-\caption{p1 static scan, an upper bound on live state.}\label{tab:p1}
+\caption{p1 static scan: upper bound on live process state after a step.}\label{tab:p1}
 \end{table}
-Table~\ref{tab:p1} shows that at most one step in 400 can leave a process behind.
-Most flagged steps are a test still running when the step timed out, which the agent
-usually interrupts on its next step; the rest are short \texttt{curl~\dots~\&} calls
-and the occasional \texttt{service postgresql start}. Shell-state changes
-(\texttt{cd}, \texttt{export}, \texttt{source}) are common but tiny and are captured
-directly. In replay, \pSixLive{} of \pSixSteps{} steps (\pSixLivePct\%) actually left
-a live process, within the static bound.
+Table~\ref{tab:p1} shows that at most roughly one OpenHands step in 400 can leave
+a process behind (still lower for SWE-agent). Most flagged steps are tests still
+running at timeout; the rest are short \texttt{curl~\dots~\&} calls and occasional
+service starts. Shell-state changes (\texttt{cd}, \texttt{export}) are common in
+OpenHands but tiny and captured directly. In replay, \pSixLive{} of \pSixSteps{}
+steps (\pSixLivePct\%) actually left a live process---within the static bound.
+Crab already reported that SWE-bench trajectories rarely need full process
+checkpoints~\cite{crab}; our contribution here is the public-corpus upper bound
+and a replay-verified rate.
 
 \section{Does a file diff reproduce the sandbox?}\label{sec:fid}
-\paragraph{Write volume (p2).} Over 483 replayed steps, 79.7\% change no files; bytes
-written per step are 5.7\,KB at p90 and 342\,KB at p99, and the largest writes are
-mostly regenerable \texttt{\_\_pycache\_\_} files.
+\paragraph{Write volume (p2).}
+Over \pTwoSteps{} replayed steps, \pTwoZeroPct\% change no files; bytes written per
+step are \pTwoWriteNinety{} at p90 and \pTwoWriteNinetyNine{} at p99, dominated by
+regenerable \texttt{\_\_pycache\_\_}.
 
 \begin{figure}[t]\centering
 \begin{tikzpicture}
-\begin{semilogxaxis}[width=\columnwidth,height=4.6cm,xlabel={checkpoint size (KB, gzip)},
- ylabel={fraction of checkpoints},ymin=0,ymax=1,grid=major,grid style={gray!20},
+\begin{semilogxaxis}[width=\columnwidth,height=4.4cm,xlabel={checkpoint size (KB, gzip)},
+ ylabel={fraction},ymin=0,ymax=1,grid=major,grid style={gray!20},
  tick label style={font=\scriptsize},label style={font=\small}]
 \addplot[leaf,very thick,const plot] table[x=kb,y=frac]{data/p6_cdf.dat};
 \end{semilogxaxis}\end{tikzpicture}
-\caption{CDF of checkpoint size over \pSixN{} random checkpoints (p6). The step at 0.1\,KB is checkpoints where no file had changed (an empty archive).}\label{fig:cdf}
+\caption{CDF of checkpoint size over \pSixN{} random checkpoints (p6). The step near
+0.1\,KB is empty archives (floored for the log axis).}\label{fig:cdf}
 \end{figure}
 
 \begin{table}[t]\centering\footnotesize
@@ -169,20 +210,18 @@ Files & \pSixFilesMed & \pSixFilesNinety & \pSixFilesNinetyNine & \\
 Save & \pSixCkptMed & \pSixCkptNinety & \pSixCkptNinetyNine & \pSixCkptMax\\
 Restore & \pSixApplyMed & \pSixApplyNinety & \pSixApplyNinetyNine & \pSixApplyMax\\\bottomrule
 \end{tabular}
-\caption{Checkpoint size and cost across \pSixRuns{} runs.}\label{tab:ckpt}
+\caption{Checkpoint size and cost (p6).}\label{tab:ckpt}
 \end{table}
 
-\paragraph{Size and cost.} Figure~\ref{fig:cdf} and Table~\ref{tab:ckpt} show that the
-median checkpoint is \pSixGzMed{} and 90\% are under \pSixGzNinety. The tail comes from
-agents that \texttt{pip install} large packages; deduplicating package files across
-sandboxes would remove most of it.
+\paragraph{Size and cost.}
+Figure~\ref{fig:cdf} and Table~\ref{tab:ckpt}: median checkpoint \pSixGzMed{}; 90\%
+under \pSixGzNinety. The tail is large \texttt{pip install}s.
 
-\paragraph{Fidelity.} Table~\ref{tab:fid} tracks fidelity across iterations. p4
-(\pFourSame/\pFourN) exposed two capture bugs: empty directories were not saved, and
-git's index stat cache went stale after restore so \texttt{git status} reported
-phantom changes. p5 records directories and refreshes the index
-(\pFiveSame/\pFiveN). p5 exposed a third: directory mtimes were not preserved, which
-\texttt{ls -la} shows. p6 records and restores them. Recording directory times raises the median save from \pFiveCkptMed{} (p5) to \pSixCkptMed{}, because the prototype now stats every directory; change tracking in the filesystem would avoid the walk (\S\ref{sec:design}).
+\paragraph{Fidelity.}
+Table~\ref{tab:fid}: p4 exposed empty-directory and stale git-index bugs; p5 records
+directories and refreshes the index; p6 restores directory mtimes. Recording
+directory times raises median save from \pFiveCkptMed{} to \pSixCkptMed{} (full
+directory walk); overlay/block change tracking would avoid that.
 
 \begin{table}[t]\centering\footnotesize
 \begin{tabular}{lrr}\toprule
@@ -196,59 +235,219 @@ p6 (+dir mtimes) & \pSixSame/\pSixN & \pSixPct\%\\\bottomrule
 
 \input{data/p6_mismatch}
 
+DeltaBox and Crab already showed that filesystem state dominates recovery for
+coding agents~\cite{deltabox,crab}. The distinct measurement here is next-command
+byte identity at \pSixN{} checkpoints with an explicit mismatch taxonomy.
+
 \section{Same-host comparison with memory snapshots}\label{sec:kvm}
 \input{data/p7_text}
 
-\section{Design: diff-first checkpoints}\label{sec:design}
-\begin{enumerate}
-\item \textbf{Pool.} Keep warm sandboxes restored from a small set of base images
-(repository plus dependencies).
-\item \textbf{After each tool call.} If the agent's shell has no live descendants,
-the checkpoint is the changed-file diff against the base image plus \texttt{cwd} and
-environment; release the sandbox to the pool. Otherwise keep it resident or take a
-memory snapshot as today.
-\item \textbf{On the next tool call.} Take any warm sandbox with the right base
-image, apply the diff, restore \texttt{cwd} and environment, and run.
-\end{enumerate}
-The consequences: an idle agent costs its diff in storage, not RAM; migrating a
-sandbox means copying kilobytes; forking for tree search or RL rollouts copies a
-diff; and pool size is set by \emph{active} tool calls, not open sessions.
-Change tracking need not walk the filesystem as our prototype does: an overlay
-upper directory or a reflinked disk with block-level change tracking gives the diff
-directly.
+\section{Observational memoization of tool calls}\label{sec:e3}
+History-prefix caches (TVCache~\cite{tvcache}) miss when unrelated edits or
+reordered reads intervene. Observational memoization keys a call by
+\texttt{(command, cwd, env)} and validates a cached entry only if every path in
+its recorded read set still has the same content fingerprint---the Vesta/Rattle
+pattern~\cite{vesta,rattle}.
 
-\section{Limitations}\label{sec:limits}
+\paragraph{Setup.}
+E3 replays OpenHands trajectories on \eThreeRepos{} repositories /
+\eThreeTasks{} tasks / \eThreeRuns{} runs (\eThreeCalls{} cacheable sandbox calls)
+under \texttt{strace}. Before each call we look up observational entries
+(scopes: same run, other runs of the same task, other tasks of the same repo) and
+TVCache-style history keys: \emph{history\_all} (every call mutates the prefix;
+TVCache's default when tools are unannotated) and \emph{history\_ro} (read-only
+editor views and allowlisted bash skip advancing the prefix; TVCache's
+\texttt{will\_mutate\_state} optimization). Every call then executes for ground
+truth (shadow mode). Correctness: normalized output, exact output, and
+write-effect snapshots. Pre-registered falsification (H2): observational hit rate
+$\ge 1.5\times$ history\_all at equal-or-better normalized correctness, and
+$\ge 95\%$ normalized-correct hits---\eThreeVerdict{} numerically, but that bar is
+weak for a top-venue claim (\S\ref{sec:threats}).
+
+\paragraph{Fair comparisons (primary).}
+History keys are per-task and cannot score cross-task reuse; in this corpus they
+also score no same-run hits on run index 0. Comparing all observational scopes to
+history\_all therefore inflates the ratio. Our primary number is
+\textbf{task-scope observational} versus \textbf{history\_ro}:
+\eThreeTaskHit\% (95\% CI \eThreeTaskCiLo--\eThreeTaskCiHi\% over tasks) vs.\
+\eThreeHistRoHit\%, a ratio of \eThreeFairRatio$\times$. Task-scope hits were
+\eThreeTaskNorm\% normalized-correct (\eThreeTaskExact\% exact,
+\eThreeTaskWrites\% write-effects).
+
+\paragraph{Secondary (all scopes).}
+Pooling run+task+repo observational hits yields \eThreeAllHit\% vs.\
+\eThreeHistHit\% history\_all (\eThreeAllVsHist$\times$) and vs.\
+\eThreeHistRoHit\% history\_ro (\eThreeAllVsHistRo$\times$). Same-run
+\eThreeRunHit\%; cross-task \eThreeRepoHit\% with only \eThreeRepoNorm\%
+normalized correctness---below a 95\% ethos if sold as a feature. We report
+all-scope ratios only with this caveat.
+
+\begin{figure}[t]\centering
+\begin{tikzpicture}
+\begin{axis}[ybar, bar width=6pt, width=\columnwidth, height=4.6cm,
+  symbolic x coords={task,all,run,repo}, xtick=data,
+  ylabel={hit rate}, ymin=0, ymax=0.35,
+  legend style={font=\scriptsize, at={(0.5,1.05)}, anchor=south, legend columns=3},
+  tick label style={font=\scriptsize}, enlarge x limits=0.15,
+  nodes near coords align={vertical}]
+\addplot[fill=leaf!70] table[x=label,y=obs]{data/e3_scope.dat};
+\addplot[fill=ink!40] table[x=label,y=histro]{data/e3_scope.dat};
+\addplot[fill=gray!40] table[x=label,y=histall]{data/e3_scope.dat};
+\legend{obs, hist\_ro, hist\_all}
+\end{axis}\end{tikzpicture}
+\caption{E3 hit rates by observational scope. History baselines are constant across
+$x$ (per-task keys); the fair headline is task vs.\ hist\_ro.}\label{fig:e3scope}
+\end{figure}
+
+\begin{table}[t]\centering\footnotesize
+\begin{tabular}{lrrrr}\toprule
+Call type & $n$ & obs & hist\_ro & sec-wt\\\midrule
+\eThreeCtypeRows
+\bottomrule
+\end{tabular}
+\caption{E3 hit rates by call type. Editor views dominate count hits
+(\eThreeEditorShare\% of observational hits) but contribute almost no saved
+seconds.}\label{tab:e3ctype}
+\end{table}
+
+\paragraph{Trivial hits and seconds.}
+Editor views are \eThreeEditorShare\% of observational hits;
+editor+allowlisted RO shell are \eThreeTrivialShare\%. Seconds-weighted
+observational hit rate is \eThreeSecHit\%, concentrated in a small number of
+expensive \texttt{find}/\texttt{grep} and test invocations (adversarial
+re-analysis of \texttt{e3.jsonl}).
+
+\paragraph{Incorrect hits and soundness gaps.}
+\eThreeIncorrect{} observational hits fail normalized equality. Categories:
+
+\begin{table}[t]\centering\footnotesize
+\begin{tabular}{lr}\toprule
+Root-cause category & count\\\midrule
+\eThreeIncorrectCats
+\bottomrule
+\end{tabular}
+\caption{Taxonomy of \eThreeIncorrect{} incorrect observational hits.}\label{tab:e3bad}
+\end{table}
+
+\noindent
+Soundness gaps in the tracer: no \texttt{mmap}/\texttt{mmap2} tracking (git pack
+reads invisible); \texttt{/proc} ignored; directory fingerprints are sorted
+listings while \texttt{find|head} and \texttt{ls} depend on traversal order;
+\eThreeStrictWrongRun{} same-run hits matched strict mtime-validated read sets yet
+produced different output (nondeterminism or missed inputs). Two write-divergent
+hits still pass the normalized-output metric. The 99.1\% rate is empirical
+correlation under this tracer, not a proof of observational soundness.
+
+\begin{figure}[t]\centering
+\begin{tikzpicture}
+\begin{axis}[ybar, bar width=14pt, width=\columnwidth, height=4.2cm,
+  symbolic x coords={saved,validation,cacheable}, xtick=data,
+  ylabel={seconds (corpus total)},
+  tick label style={font=\scriptsize}, enlarge x limits=0.2]
+\addplot[fill=leaf!70] table[x=metric,y=seconds]{data/e3_econ.dat};
+\end{axis}\end{tikzpicture}
+\caption{E3 economics: seconds that would be saved by serving normalized-correct
+hits, total validation cost, and total cacheable execution time.}\label{fig:e3econ}
+\end{figure}
+
+\paragraph{Negative economic finding.}
+Serving all normalized-correct hits would save \eThreeSavedSec\,s of tool time
+across the corpus ($\approx$\eThreeSavePerRun\,s per run). Rehashing read sets
+costs \eThreeValSec\,s---approximately equal. Mean cacheable exec per run is only
+a few seconds beside model latency. On SWE-style agent workloads in this corpus,
+\textbf{tool execution is not the bottleneck}; observational memoization does not
+buy a systems win until tools are expensive (TVCache's motivating regime) and
+fingerprints are cheaper than full rehash.
+
+\input{data/q1_section}
+
+\section{Negative results}\label{sec:neg}
+\paragraph{H1 anticipated.}
+Cross-agent history-keyed memoization was pre-registered as H1, then abandoned as a
+mechanism contribution after finding TVCache~\cite{tvcache} and
+BunshinRL~\cite{bunshin}. Remaining value is measurement only.
+
+\paragraph{E2 pilot.}
+A small real-execution pilot with history keys
+(\texttt{results/pilots/e2\_pilot\_K3.jsonl}) recorded \eTwoHits{} hits on
+\eTwoExecs{} executions (\eTwoHitPct\%)---about 1\%---consistent with low
+history reuse when trajectories diverge early.
+
+\section{Threats to validity}\label{sec:threats}
 \begin{itemize}
-\item \textbf{Workloads.} Two agents (OpenHands, SWE-agent) on Python repositories.
-Agents that keep a REPL or Jupyter kernel alive, browser agents and long-running dev
-servers are the fallback case; their frequency elsewhere is unmeasured.
-\item \textbf{Horizon.} Each fidelity check covers only the next command. Because the
-diff is cumulative from the base image, it is re-checked at every later checkpoint,
-but longer-horizon divergence is not tested directly.
-\item \textbf{Environment.} Replay ran in containers, not VMs, and both copies shared
-the container's system packages, which causes some mismatches (\S\ref{sec:fid}).
-\item \textbf{Detection.} Live state is detected by listing descendants of the
-agent's shell. Daemons that detach and re-parent to init would be missed; p1's static
-scan covers them.
-\item \textbf{p7 workloads} are synthetic writes sized to the p5 distribution plus one
-real \texttt{pip install}, not replayed trajectories.
+\item \textbf{Baseline fairness.} Headline all-scope / history\_all ratios are
+easy to game; we privilege task-scope vs.\ history\_ro. Our history baseline is
+exact-prefix lookup, not TVCache's full tool-call graph with sandbox fork on
+partial LPM.
+\item \textbf{Shadow offline replay.} Agents never see cached outputs; policy
+feedback and GPU-idle RL loops are unmeasured.
+\item \textbf{Tracer unsoundness.} Missing mmap, ignored \texttt{/proc},
+order-sensitive commands, and strict-matched wrong hits limit correctness claims.
+\item \textbf{Workload.} OpenHands / SWE-agent / Python SWE-rebench only;
+\eThreeRepos{} repos in E3. Terminal-Bench-style long-lived processes would raise
+live-state rates (Crab).
+\item \textbf{External effects.} Next-command and tool-output equality are local;
+network side effects, credentials, and SnapStart-style uniqueness hazards are out
+of scope.
+\item \textbf{Statistics.} E3 CIs bootstrap equal-weight per-task rates; with
+six repositories, cluster inference is weak.
 \end{itemize}
 
+\section{Limitations}\label{sec:limits}
+Fidelity checks cover the next command only (the cumulative diff is re-checked at
+later checkpoints, but multi-step divergence is not tested as a single trial).
+p1--p6 ran in containers sharing system packages (some mismatches). Live-state
+detection lists shell descendants; daemons that re-parent to init are covered by
+p1's text scan, not by the process walk. p7 workloads are synthetic sizes from the
+p5 distribution plus one real \texttt{pip install}, not full trajectory replays.
+E3 truncates runs (\texttt{MAX\_CALLS=120}) and filters to pip-installable tasks.
+
+\section{Future work}\label{sec:future}
+Most promising next directions, with reasons:
+\begin{enumerate}[leftmargin=1.4em]
+\item \textbf{Expensive-tool / GPU-blocked serving.} Repeat E3 on Terminal-Bench or
+RL rollouts where tools take seconds--minutes and GPUs idle (TVCache's regime),
+with online cache serving and end-to-end wall time. Needed because our negative
+economic result is workload-specific.
+\item \textbf{Sound tracers + cheap fingerprints.} Add mmap/eBPF file probes; fix
+order-sensitive caching; pin \texttt{PYTHONHASHSEED}/clock; replace per-call
+rehash with overlay generation counters or Merkle digests so validation $\ll$
+savings.
+\item \textbf{VM-less read path.} Serve allowlisted read-only tools from a
+storage-side snapshot without a VM; measure eligible fraction and fidelity. Least
+covered in the agent-infra literature we surveyed, and aligned with the high
+share of editor views.
+\item \textbf{Fair TVCache suite.} Implement LPM + optional sandbox fork; report
+task-scope and all-scope separately forever.
+\end{enumerate}
+
 \section{Conclusion}
-For AI coding agents, the sandbox between tool calls is almost always just files and
-a shell's directory and environment. Checkpointing that state as a file diff is small,
-fast and faithful, and it frees sandboxes from the host they started on. Memory
-snapshots remain necessary, but as the exception rather than the rule.
+For SWE-style coding agents, live process state between tool calls is rare at
+public scale, and a small file diff plus shell state usually reproduces the next
+command---confirming Crab/DeltaBox with a fidelity stress test and a Firecracker
+size comparison. Observational memoization reuses more same-task tool results than
+history keys with RO skip, but inherits classical build-cache mechanics, incomplete
+tracing, and---on this corpus---validation cost that cancels tool-time savings.
+The honest systems question shifts from ``can we cache?'' to ``when is tool time
+worth caching?''
 
 \begin{thebibliography}{99}\small
 \bibitem{deltabox} Y.~Dong et al. DeltaBox: Scaling stateful AI agents with millisecond-level sandbox checkpoint/rollback. arXiv:2605.22781, 2026.
 \bibitem{crab} Wu et al. Crab: A semantics-aware checkpoint/restore runtime for agent sandboxes. arXiv:2604.28138, 2026.
+\bibitem{tenon} TenonAgent. arXiv:2611.00051, 2026.
 \bibitem{agentzip} M.~Li et al. AgentZip: memory compression for AI agent sandboxes. arXiv:2609.11294, 2026.
 \bibitem{tidesand} TideSand: Performance-accurate sandbox multiplexing for LLM agents. arXiv:2611.31118, 2026.
 \bibitem{tide} Tide: Reclaiming phased memory in agent microVMs. arXiv:2609.40082, 2026.
 \bibitem{specbox} Y.~Zhang, R.~Yang et al. SpecBox: Speculative sandbox scheduling for efficient LLM agent serving. arXiv:2607.23933, 2026.
 \bibitem{dsec} DeepSeek Elastic Compute (DSec): A sandbox infrastructure for effective agentic training at scale. arXiv:2609.22978, 2026.
-\bibitem{swerebench} I.~Badertdinov et al. SWE-rebench: An automated pipeline for task collection and decontaminated evaluation of software engineering agents. arXiv:2505.20411, 2025.
+\bibitem{tvcache} Kumar et al. TVCache. ICML 2026. arXiv:2602.10986.
+\bibitem{bunshin} BunshinRL. arXiv:2611.10453, 2026.
+\bibitem{vesta} A.~Heydon, R.~Levin, Y.~Yu. Caching function calls using precise dependencies. PLDI 2000.
+\bibitem{rattle} Spall, Mitchell, Tobin-Hochstadt. Build scripts with perfect dependencies. OOPSLA 2020.
+\bibitem{bazel} Bazel remote caching. \url{https://bazel.build/remote/caching}
+\bibitem{medes} Saxena et al. Medes. EuroSys 2022.
+\bibitem{reap} Ustiugov et al. REAP / vHive. ASPLOS 2021. arXiv:2101.09355.
+\bibitem{swerebench} I.~Badertdinov et al. SWE-rebench. arXiv:2505.20411, 2025.
 \bibitem{jasmine} Jasmine: open-source Firecracker sandboxes for AI agents. \url{https://github.com/arjunkshah12345-hash/jasmine-sandbox}
 \bibitem{artifact} Code and data for this paper. \url{https://github.com/arjunkshah12345-hash/agent-sandbox-memory}
 \end{thebibliography}
