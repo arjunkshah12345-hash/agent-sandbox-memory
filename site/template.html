@@ -3,236 +3,606 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Agent sandboxes rarely need their memory · Jasmine Research</title>
+<title>Agent Sandboxes Rarely Need Their Memory</title>
 <meta name="description" content="Between tool calls, an AI coding agent's sandbox is almost always just files and shell state. Measured on {{pOneRuns}} real agent runs.">
-<meta property="og:title" content="Agent sandboxes rarely need their memory">
+<meta property="og:title" content="Agent Sandboxes Rarely Need Their Memory">
 <meta property="og:description" content="Diff-first checkpoints for AI agent sandboxes: median {{pSixGzMed}}, {{pSixPct}}% identical next-command output, measured on {{pOneRuns}} real runs.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#070807;--card:#0d0f0d;--line:#1d211d;--text:#e9ede6;--mute:#8a9387;--leaf:#a6e86b;--bud:#f0b7cc}
-*{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.65 Geist,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-a{color:inherit}
-.mono{font-family:"Geist Mono",ui-monospace,monospace}
-.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
-nav{position:sticky;top:0;z-index:10;backdrop-filter:blur(12px);background:rgba(7,8,7,.72);border-bottom:1px solid var(--line)}
-nav .wrap{display:flex;align-items:center;justify-content:space-between;height:60px}
-.brand{display:flex;gap:10px;align-items:center;text-decoration:none;font-weight:600}
-.brand small{color:var(--mute);font-weight:400}
-nav .links a{color:var(--mute);text-decoration:none;margin-left:22px;font-size:14px}
-nav .links a:hover{color:var(--text)}
-.hero{position:relative;overflow:hidden;border-bottom:1px solid var(--line)}
-.hero canvas{position:absolute;inset:0;width:100%;height:100%;opacity:.55}
-.hero .wrap{position:relative;padding:96px 24px 72px}
-.kicker{font:500 12px "Geist Mono",monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--leaf)}
-h1{font-size:clamp(40px,6.4vw,76px);line-height:1.02;letter-spacing:-.035em;margin:18px 0 22px;font-weight:600;max-width:12ch}
-h1 em{font-style:normal;color:var(--leaf)}
-.lede{font-size:19px;color:#c3cbbf;max-width:62ch}
-.btns{display:flex;gap:12px;margin-top:30px;flex-wrap:wrap}
-.btn{display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border-radius:10px;text-decoration:none;font-weight:500;font-size:15px;border:1px solid var(--line);transition:transform .15s,border-color .15s}
-.btn:hover{transform:translateY(-1px);border-color:#3a4237}
-.btn.primary{background:var(--leaf);color:#0b0f08;border-color:var(--leaf)}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-top:56px}
-.stat{background:rgba(10,12,10,.88);padding:22px}
-.stat b{display:block;font-size:34px;letter-spacing:-.03em;font-weight:600}
-.stat span{color:var(--mute);font-size:13.5px;line-height:1.45;display:block;margin-top:4px}
-section{padding:84px 0;border-bottom:1px solid var(--line)}
-h2{font-size:clamp(28px,3.6vw,40px);letter-spacing:-.025em;line-height:1.1;margin:12px 0 18px;font-weight:600;max-width:24ch}
-p{color:#c3cbbf;max-width:68ch}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px}
-.card h3{margin:0 0 6px;font-size:15px;font-weight:600}
-.card .sub{color:var(--mute);font-size:13px;margin-bottom:16px}
-.fig{position:relative}
-.fig svg{width:100%;height:auto;display:block}
-.tip{position:absolute;pointer-events:none;background:#000;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:12px "Geist Mono",monospace;opacity:0;transition:opacity .1s;white-space:nowrap}
-.bar{height:30px;border-radius:6px;background:repeating-linear-gradient(90deg,var(--leaf) 0 2px,transparent 2px 4px),var(--leaf);background-blend-mode:normal;width:0;transition:width 1.4s cubic-bezier(.2,.8,.2,1)}
-.barrow{display:grid;grid-template-columns:140px 1fr 80px;gap:14px;align-items:center;margin:12px 0;font-size:14px}
-.barrow .track{background:#121512;border-radius:6px;overflow:hidden}
-.barrow .v{font-family:"Geist Mono",monospace;text-align:right}
-ul.clean{padding-left:18px;color:#c3cbbf}ul.clean li{margin:8px 0}
-table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
-th:first-child,td:first-child{text-align:left}
-th{color:var(--mute);font-weight:500;font-size:12.5px}
-td.win{color:var(--leaf)}
-.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:26px}
-.steps .card b{color:var(--leaf);font-family:"Geist Mono",monospace;font-size:13px}
-pre{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;overflow:auto;font:13px/1.6 "Geist Mono",monospace;color:#c3cbbf}
-footer{padding:40px 0 60px;color:var(--mute);font-size:14px}
-footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
-.reveal{opacity:0;transform:translateY(14px);transition:opacity .7s ease,transform .7s ease}
-.reveal.in{opacity:1;transform:none}
-@media (max-width:820px){.stats{grid-template-columns:1fr 1fr}.grid2,.steps{grid-template-columns:1fr}nav .links a:not(.keep){display:none}.barrow{grid-template-columns:100px 1fr 64px}}
-@media (prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none;transition:none}.bar{transition:none}}
+:root {
+  --ink: #000;
+  --bg: #fff;
+  --mute: #333;
+  --rule: #000;
+  --accent: #1a3a6b;
+  --col: 760px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Times New Roman", Times, serif;
+  font-size: 16px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+a:hover { color: var(--ink); }
+.mono { font-family: "Courier New", Courier, monospace; font-size: 0.92em; }
+.wrap {
+  max-width: var(--col);
+  margin: 0 auto;
+  padding: 0 20px;
+}
+/* Top matter */
+header.paper {
+  padding: 48px 0 28px;
+  border-bottom: 1px solid var(--rule);
+}
+header.paper h1 {
+  font-size: 1.65rem;
+  font-weight: bold;
+  line-height: 1.25;
+  margin: 0 0 12px;
+  text-align: center;
+}
+header.paper .authors {
+  text-align: center;
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+}
+header.paper .affil {
+  text-align: center;
+  color: var(--mute);
+  font-size: 0.95rem;
+  margin: 0 0 18px;
+}
+header.paper .links {
+  text-align: center;
+  font-size: 0.95rem;
+  margin-bottom: 8px;
+}
+header.paper .links a { margin: 0 0.55em; }
+/* Abstract */
+.abstract {
+  margin: 22px 0 8px;
+  font-size: 0.95rem;
+}
+.abstract .label {
+  font-weight: bold;
+  display: inline;
+}
+/* Nav */
+nav.toc {
+  margin: 18px 0 0;
+  font-size: 0.95rem;
+  line-height: 1.7;
+}
+nav.toc .label { font-weight: bold; }
+nav.toc ol {
+  margin: 6px 0 0;
+  padding-left: 1.4em;
+}
+nav.toc li { margin: 0; }
+nav.toc a { color: var(--ink); text-decoration: none; }
+nav.toc a:hover { text-decoration: underline; color: var(--accent); }
+/* Sections */
+main { padding-bottom: 48px; }
+section {
+  padding: 28px 0 8px;
+}
+section > h2 {
+  font-size: 1.2rem;
+  font-weight: bold;
+  margin: 0 0 12px;
+  line-height: 1.3;
+}
+section > h2 .secnum { margin-right: 0.35em; }
+h3 {
+  font-size: 1.02rem;
+  font-weight: bold;
+  margin: 18px 0 8px;
+  font-style: italic;
+}
+p { margin: 0 0 0.85em; text-align: justify; hyphens: auto; }
+ul, ol { margin: 0 0 0.85em; padding-left: 1.35em; }
+li { margin: 0.25em 0; }
+/* Figures & tables */
+figure {
+  margin: 1.4em 0 1.6em;
+  padding: 0;
+}
+figcaption, .table-caption {
+  font-size: 0.92rem;
+  margin-top: 0.55em;
+  text-align: left;
+  color: var(--ink);
+}
+figcaption::first-letter, .table-caption::first-letter { /* keep normal */ }
+.plot-host, .plot {
+  width: 100%;
+  position: relative;
+}
+.plot-tip {
+  position: absolute;
+  pointer-events: none;
+  background: #fff;
+  color: #000;
+  border: 1px solid #000;
+  padding: 4px 8px;
+  font-family: "Times New Roman", Times, serif;
+  font-size: 12px;
+  line-height: 1.35;
+  opacity: 0;
+  z-index: 5;
+  white-space: nowrap;
+  box-shadow: none;
+}
+.table-wrap { overflow-x: auto; margin: 1.2em 0 0.4em; }
+table.booktabs {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+  margin: 0;
+}
+table.booktabs th,
+table.booktabs td {
+  padding: 5px 8px;
+  text-align: right;
+  vertical-align: baseline;
+  border: none;
+}
+table.booktabs th:first-child,
+table.booktabs td:first-child { text-align: left; }
+table.booktabs thead th {
+  font-weight: bold;
+  border-top: 1.5px solid #000;
+  border-bottom: 1px solid #000;
+}
+table.booktabs tbody td {
+  border-bottom: none;
+}
+table.booktabs tbody tr:last-child td {
+  border-bottom: 1.5px solid #000;
+}
+table.booktabs .num-em { font-weight: bold; }
+.mismatch { margin: 0.6em 0 0; padding-left: 1.2em; }
+.mismatch .refmark {
+  display: inline-block;
+  min-width: 1.2em;
+  font-variant-numeric: tabular-nums;
+}
+/* References */
+ol.refs {
+  padding-left: 1.6em;
+  font-size: 0.92rem;
+}
+ol.refs li { margin: 0.45em 0; padding-left: 0.2em; }
+ol.refs li::marker { content: "[" counter(list-item) "] "; }
+/* Footer */
+footer {
+  border-top: 1px solid var(--rule);
+  padding: 18px 0 40px;
+  font-size: 0.9rem;
+  color: var(--mute);
+}
+footer .wrap {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+pre.bib {
+  background: #fff;
+  border: 1px solid #000;
+  padding: 12px 14px;
+  overflow: auto;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  margin: 0.8em 0 0;
+}
+@media print {
+  a { color: #000; text-decoration: none; }
+  .plot-tip { display: none !important; }
+  header.paper { padding-top: 12px; }
+  body { font-size: 11pt; }
+}
+@media (max-width: 640px) {
+  header.paper h1 { font-size: 1.35rem; }
+  p { text-align: left; hyphens: manual; }
+}
 </style>
 </head>
 <body>
-<nav><div class="wrap">
-  <a class="brand" href="https://tryjasmine.dev"><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><g fill="#f0b7cc" transform="translate(16 16)"><ellipse rx="4.2" ry="9" cy="-7"/><ellipse rx="4.2" ry="9" cy="-7" transform="rotate(72)"/><ellipse rx="4.2" ry="9" cy="-7" transform="rotate(144)"/><ellipse rx="4.2" ry="9" cy="-7" transform="rotate(216)"/><ellipse rx="4.2" ry="9" cy="-7" transform="rotate(288)"/></g><circle cx="16" cy="16" r="3" fill="#a6e86b"/></svg>Jasmine <small>Research</small></a>
-  <div class="links"><a href="#findings">Findings</a><a href="#kvm">Firecracker</a><a href="#design">Design</a><a class="keep" href="agent-sandboxes-rarely-need-their-memory.pdf">Paper (PDF)</a><a class="keep" href="https://github.com/arjunkshah12345-hash/agent-sandbox-memory">Code</a></div>
-</div></nav>
-
-<header class="hero">
-  <canvas id="dither" aria-hidden="true"></canvas>
+<header class="paper">
   <div class="wrap">
-    <div class="kicker">Research · December 2026</div>
-    <h1>Agent sandboxes rarely need their <em>memory</em>.</h1>
-    <p class="lede">Between tool calls, an AI coding agent's sandbox is almost always just files plus a shell's directory and environment. Save that as a few-kilobyte diff, and the sandbox can resume on any warm machine, with no memory snapshot. We measured it on {{pOneRuns}} real agent runs.</p>
-    <div class="btns">
-      <a class="btn primary" href="agent-sandboxes-rarely-need-their-memory.pdf">Read the paper ↓</a>
-      <a class="btn" href="https://github.com/arjunkshah12345-hash/agent-sandbox-memory">Code and raw data</a>
+    <h1>Agent Sandboxes Rarely Need Their Memory</h1>
+    <p class="authors">Arjun Shah</p>
+    <p class="affil">Jasmine · <a href="https://tryjasmine.dev">tryjasmine.dev</a></p>
+    <p class="links">
+      <a href="agent-sandboxes-rarely-need-their-memory.pdf">PDF</a>
+      <a href="https://github.com/arjunkshah12345-hash/agent-sandbox-memory">Code &amp; data</a>
+    </p>
+    <div class="abstract">
+      <p><span class="label">Abstract.</span>
+      Systems that host AI agents keep each agent’s sandbox alive, or snapshot its
+      memory, between tool calls. We ask how often that memory actually matters.
+      A static scan of {{pOneRuns}} public agent runs ({{pOneCalls}} tool calls) finds that
+      at most {{p1OhLivePct}}% of steps can leave a process running after they return. Replaying
+      {{pSixRuns}} runs ({{pSixSteps}} steps) inside their real repositories, only
+      {{pSixLive}} steps ({{pSixLivePct}}%) did. At {{pSixN}} random checkpoints we rebuild the
+      sandbox from only the base image, a gzipped diff of changed files (median
+      {{pSixGzMed}}) and the shell’s working directory and environment, then run the agent’s
+      next real command in both copies. Normalized outputs are byte-identical
+      {{pSixSame}} times ({{pSixPct}}%); every remaining mismatch is attributed to the test
+      environment, a correctly flagged live process, or an inconclusive reference.
+      Saving takes {{pSixCkptMed}} and restoring {{pSixApplyMed}} (medians). On a KVM host
+      running Firecracker microVMs, a file-diff checkpoint is {{kvmRatioLo}}–{{kvmRatioHi}}×
+      smaller than the dirty memory a diff snapshot must store, and restoring a typical
+      checkpoint into a pre-warmed sandbox matches resuming the snapshot ({{kvmPoolMed}} vs.&nbsp;{{kvmResumeMed}}&nbsp;ms
+      median), though large checkpoints restore more slowly. We argue that agent
+      sandboxes should checkpoint as file diffs by default and fall back to memory
+      snapshots only for the rare step that leaves something running.</p>
     </div>
-    <div class="stats">
-      <div class="stat"><b>≤0.24%</b><span>of {{pOneCalls}} tool calls can leave a process running</span></div>
-      <div class="stat"><b>{{pSixGzMed}}</b><span>median checkpoint: changed files, gzipped</span></div>
-      <div class="stat"><b>{{pSixPct}}%</b><span>of {{pSixN}} restores gave identical next-command output</span></div>
-      <div class="stat"><b>{{pSixApplyMed}}</b><span>median time to apply a checkpoint</span></div>
-    </div>
+    <nav class="toc" aria-label="Contents">
+      <span class="label">Contents.</span>
+      <ol>
+        <li><a href="#intro">Introduction</a></li>
+        <li><a href="#findings">Findings</a></li>
+        <li class="toc-opt" data-requires="workload" hidden><a href="#workload">Workload characterization</a></li>
+        <li class="toc-opt" data-requires="observational" hidden><a href="#observational">Observational memoization</a></li>
+        <li><a href="#kvm">Firecracker comparison</a></li>
+        <li><a href="#design">Design</a></li>
+        <li><a href="#limits">Limitations</a></li>
+        <li><a href="#refs">References</a></li>
+      </ol>
+    </nav>
   </div>
 </header>
 
-<main>
-<section id="question"><div class="wrap grid2">
-  <div class="reveal">
-    <div class="kicker">The question</div>
-    <h2>What does an idle agent sandbox actually hold?</h2>
-  </div>
-  <div class="reveal">
-    <p>An agent spends seconds thinking and milliseconds to seconds running tools. In between, platforms keep its sandbox resident or save a VM memory snapshot. Recent systems such as DeltaBox, Crab, AgentZip and TideSand work to make that memory cheaper to snapshot, compress or share.</p>
-    <p>We asked a prior question. If a step leaves no process running, everything the next step can see lives in the filesystem and in the shell's working directory and environment. How often is that true, how big is it, and does replaying it really rebuild the sandbox?</p>
-  </div>
-</div></section>
+<main class="wrap">
 
-<section id="findings"><div class="wrap">
-  <div class="kicker reveal">Finding 1</div>
-  <h2 class="reveal">Almost no step leaves anything running.</h2>
-  <p class="reveal">We scanned every tool call in two public trajectory sets (OpenHands on SWE-rebench, and SWE-agent) for backgrounded commands, daemons, timeouts and interactive input. That is an upper bound. Then we replayed {{pSixRuns}} runs step by step inside their real repositories and listed the shell's live child processes after every step.</p>
-  <div class="card reveal" style="margin-top:26px">
-    <h3>Steps that leave a process running</h3>
-    <div class="sub">Lower is better. Bars are scaled to 0.3%.</div>
-    <div class="barrow"><span>OpenHands, scan</span><div class="track"><div class="bar" data-w="80"></div></div><span class="v">0.24%</span></div>
-    <div class="barrow"><span>SWE-agent, scan</span><div class="track"><div class="bar" data-w="16.7"></div></div><span class="v">0.05%</span></div>
-    <div class="barrow"><span>Replayed</span><div class="track"><div class="bar" data-w="{{barLive}}"></div></div><span class="v">{{pSixLivePct}}%</span></div>
+<section id="intro">
+  <h2><span class="secnum">{{secIntro}}</span> Introduction</h2>
+  <p>
+    An AI coding agent alternates between model inference, which takes seconds, and
+    tool calls in a sandbox, which usually take milliseconds to seconds. Between calls
+    the sandbox is idle. Today’s platforms keep that sandbox resident, or save it as a
+    VM memory snapshot so it can be resumed later, forked for tree search, or rolled
+    back. A line of recent systems makes those memory snapshots cheaper:
+    checkpointing in milliseconds with CRIU and a delta filesystem
+    (DeltaBox&nbsp;[1]), hiding checkpoint latency behind model inference
+    (Crab&nbsp;[2]), compressing idle sandbox memory against a shared template
+    (AgentZip&nbsp;[3]), multiplexing sandboxes (TideSand&nbsp;[4]),
+    or preparing sandboxes speculatively during decoding (SpecBox&nbsp;[6]).
+  </p>
+  <p>
+    We ask a prior question: <em>between tool calls, does the sandbox hold anything in
+    memory that the agent will need?</em> If a step leaves no process running, everything
+    the next step can observe lives in the filesystem and in the shell’s working
+    directory and environment. That state can be captured as a small file diff and
+    replayed onto <em>any</em> sandbox booted from the same base image. Memory then stops
+    being the unit of state, and an idle agent costs storage for a few kilobytes
+    instead of RAM or a memory snapshot.
+  </p>
+  <p>
+    <b>Contributions.</b>
+    (i)&nbsp;A trace study of {{pOneRuns}} OpenHands and SWE-agent runs bounding how often
+    a step can leave live state behind.
+    (ii)&nbsp;A replay study measuring how much each step writes and whether a sandbox
+    rebuilt from a file diff reproduces the agent’s next command, at {{pSixN}}
+    checkpoints across {{pSixRuns}} runs.
+    (iii)&nbsp;A same-host comparison against Firecracker diff snapshots in
+    Jasmine&nbsp;[9], covering state size and save and restore latency.
+    (iv)&nbsp;A design—diff-first checkpoints with a memory fallback—and its limitations.
+    All code and raw results are public&nbsp;[10].
+  </p>
+</section>
+
+<section id="findings">
+  <h2><span class="secnum">{{secFindings}}</span> Findings</h2>
+
+  <h3>How often is memory needed?</h3>
+  <p>
+    We scanned every tool call in two public trajectory sets
+    (OpenHands on SWE-rebench, {{p1OhTraj}} runs / {{p1OhSteps}} steps; and SWE-agent,
+    {{p1SwTraj}} runs / {{p1SwSteps}} steps) for backgrounded commands, daemons, timeouts
+    and interactive input. That is an upper bound. Then we replayed {{pSixRuns}} runs
+    step by step inside their real repositories and listed the shell’s live child
+    processes after every step.
+  </p>
+
+  <div class="table-wrap">
+    <table class="booktabs" id="tab-p1">
+      <thead>
+        <tr><th></th><th>OpenHands</th><th>SWE-agent</th></tr>
+      </thead>
+      <tbody>
+        <!--P1_ROWS-->
+      </tbody>
+    </table>
+    <p class="table-caption">Table {{tabP1}}: p1 static scan, an upper bound on live state. Derived from <span class="mono">results/p1_static_scan.json</span>.</p>
+  </div>
+  <p>
+    At most one step in about 400 can leave a process behind. In replay,
+    {{pSixLive}} of {{pSixSteps}} steps ({{pSixLivePct}}%) actually left a live process,
+    within the static bound.
+  </p>
+
+  <h3>What does change is tiny</h3>
+  <p>
+    At four random steps per run ({{pSixN}} in total) we saved the sandbox as a gzipped
+    tarball of every file that differs from the base image, plus changed directory times,
+    deletions, and the shell’s directory and environment. The median save is
+    <b>{{pSixGzMed}}</b>, and 90% are under {{pSixGzNinety}}. The tail comes from agents that
+    <span class="mono">pip install</span> large packages. A save takes {{pSixCkptMed}} and a
+    restore {{pSixApplyMed}} (medians).
+  </p>
+
+  <figure id="fig-cdf">
+    <div class="plot-host" id="plot-cdf" data-plot="cdf"></div>
+    <figcaption>Figure {{figCdf}}: CDF of checkpoint size over {{pSixN}} random checkpoints (p6). The left step near 100&nbsp;B is checkpoints where no file had changed (an empty archive, floored for the log axis).</figcaption>
+  </figure>
+
+  <h3>The rebuilt sandbox behaves the same</h3>
+  <p>
+    We restored each save into a fresh copy of the base image and ran the agent’s
+    <em>next real command</em> in both copies. After normalizing timings, PIDs, ports and
+    temp paths, outputs were byte-identical <b>{{pSixSame}} of {{pSixN}}</b> times
+    ({{pSixPct}}%). Each iteration fixed what the last one exposed: empty directories and
+    git’s stale index cache (p4 → p5), then directory timestamps (p5 → p6).
+  </p>
+
+  <div class="table-wrap">
+    <table class="booktabs" id="tab-fid">
+      <thead>
+        <tr><th>Iteration</th><th>identical</th><th></th></tr>
+      </thead>
+      <tbody>
+        <!--FID_ROWS-->
+      </tbody>
+    </table>
+    <p class="table-caption">Table {{tabFid}}: Next-command output identical after restore. Counts from <span class="mono">results/p4…p6_fidelity.jsonl</span>.</p>
   </div>
 
-  <div class="grid2" style="margin-top:72px">
-    <div class="reveal">
-      <div class="kicker">Finding 2</div>
-      <h2>What does change is tiny.</h2>
-      <p>At four random steps per run ({{pSixN}} in total) we saved the sandbox as a gzipped tarball of every file that differs from the base image, plus changed directory times, deletions, and the shell's directory and environment.</p>
-      <p>The median save is <b>{{pSixGzMed}}</b>, and 90% are under {{pSixGzNinety}}. The tail comes from agents that <span class="mono">pip install</span> large packages, which deduplicating package files across sandboxes would mostly remove. A save takes {{pSixCkptMed}} and a restore {{pSixApplyMed}} (medians).</p>
-    </div>
-    <div class="card reveal fig">
-      <h3>Checkpoint size, cumulative</h3>
-      <div class="sub">{{pSixN}} random checkpoints across {{pSixRuns}} runs. Hover to read values.</div>
-      <svg id="cdf" viewBox="0 0 480 300" role="img" aria-label="Cumulative distribution of checkpoint sizes"></svg>
-      <div class="tip" id="tip"></div>
-    </div>
-  </div>
+  <figure id="fig-fid">
+    <div class="plot-host" id="plot-fid" data-plot="fidelity"></div>
+    <figcaption>Figure {{figFid}}: Fidelity across checkpoint iterations.</figcaption>
+  </figure>
 
-  <div class="grid2" style="margin-top:72px">
-    <div class="reveal">
-      <div class="kicker">Finding 3</div>
-      <h2>The rebuilt sandbox behaves the same.</h2>
-      <p>We restored each save into a fresh copy of the base image and ran the agent's <em>next real command</em> in both copies. After normalizing timings, PIDs, ports and temp paths, outputs were byte-identical <b>{{pSixSame}} of {{pSixN}}</b> times.</p>
-      <p>Each iteration fixed what the last one exposed: empty directories and git's stale index cache (p4 → p5), then directory timestamps (p5 → p6).</p>
-    </div>
-    <div class="card reveal">
-      <h3>Identical next-command output</h3>
-      <div class="sub">Of {{pSixN}} checkpoints. Bars scaled from 98% to 100%.</div>
-      <div class="barrow"><span>p4</span><div class="track"><div class="bar" data-w="{{barFour}}"></div></div><span class="v">{{pFourPct}}%</span></div>
-      <div class="barrow"><span>p5</span><div class="track"><div class="bar" data-w="{{barFive}}"></div></div><span class="v">{{pFivePct}}%</span></div>
-      <div class="barrow"><span>p6</span><div class="track"><div class="bar" data-w="{{barSix}}"></div></div><span class="v">{{pSixPct}}%</span></div>
-      <h3 style="margin-top:22px">What the rest were</h3>
-      <ul class="clean"><!--MISMATCH--></ul>
-    </div>
-  </div>
-</div></section>
+  <p><b>What the remaining mismatches were</b> (p6):</p>
+  <ul class="mismatch"><!--MISMATCH--></ul>
+</section>
 
-<section id="kvm"><div class="wrap">
-  <div class="kicker reveal">Finding 4 · Firecracker on KVM</div>
-  <h2 class="reveal">Against memory snapshots, on the same host.</h2>
-  <p class="reveal">{{kvmLede}}</p>
-  <div class="card reveal" style="margin-top:26px;overflow-x:auto">
-    <table id="p7"><thead><tr><th>Workload</th><th>Dirty memory</th><th>File diff</th><th>Pause ms</th><th>Diff save ms</th><th>Resume ms</th><th>Diff → fresh VM ms</th><th>Diff → warm VM ms</th><th>Files identical</th></tr></thead><tbody></tbody></table>
-    <div class="sub" style="margin:14px 0 0">Medians of {{pSevenTrials}} trials per workload on a GitHub Actions ubuntu-24.04 runner. Memory path: Jasmine pause (Firecracker Diff snapshot) then resume and first exec. Diff path: in-guest tar of changed files, then a sandbox from a fresh create or a pre-warmed pool, extract, first exec.</div>
-  </div>
-</div></section>
+<!--Q1_SECTION-->
+<!--E3_SECTION-->
 
-<section id="design"><div class="wrap">
-  <div class="kicker reveal">What it suggests</div>
-  <h2 class="reveal">Diff-first checkpoints, with memory as the fallback.</h2>
-  <div class="steps">
-    <div class="card reveal"><b>01 · Pool</b><h3 style="margin-top:8px">Warm sandboxes per base image</h3><p style="font-size:14.5px">Restored from a small set of images: a repository plus its dependencies.</p></div>
-    <div class="card reveal"><b>02 · After each tool call</b><h3 style="margin-top:8px">Nothing running? Save the diff.</h3><p style="font-size:14.5px">Changed files plus directory and environment, then the sandbox goes back to the pool. If a process is still running, keep it resident or take a memory snapshot as today.</p></div>
-    <div class="card reveal"><b>03 · Next tool call</b><h3 style="margin-top:8px">Any warm sandbox will do</h3><p style="font-size:14.5px">Apply the diff in milliseconds and run. Moving or forking a sandbox means copying kilobytes.</p></div>
-  </div>
-  <p class="reveal" style="margin-top:28px">An idle agent then costs only the storage for its diff, not RAM held while the model thinks. Pool size is set by active tool calls, not open sessions.</p>
-</div></section>
+<section id="kvm">
+  <h2><span class="secnum">{{secKvm}}</span> Firecracker comparison</h2>
+  <p>{{kvmLede}}</p>
 
-<section id="limits"><div class="wrap grid2">
-  <div class="reveal"><div class="kicker">Limitations</div><h2>What this doesn't show.</h2></div>
-  <ul class="clean reveal">
-    <li>Only two agents (OpenHands and SWE-agent) on Python repositories were studied. Agents that keep a REPL, Jupyter kernel, browser or dev server alive are the fallback case, and how common that is elsewhere is unmeasured.</li>
-    <li>Each fidelity check covers only the next command.</li>
-    <li>Replay ran in containers that shared system packages between the two copies, which causes some mismatches.</li>
-    <li>Live processes are found by listing the shell's descendants, so a daemon that detaches would be missed. The static scan covers those.</li>
-    <li>The Firecracker workloads are synthetic writes sized to the measured distribution plus one real <span class="mono">pip install</span>, not replayed runs.</li>
+  <figure id="fig-state">
+    <div class="plot-host" id="plot-state" data-plot="state"></div>
+    <figcaption>Figure {{figState}}: Median state size by workload (log scale), dirty memory versus gzipped file diff. Error bars are 95% bootstrap CIs on the mean over {{pSevenTrials}} trials.</figcaption>
+  </figure>
+
+  <figure id="fig-latency">
+    <div class="plot-host" id="plot-latency" data-plot="latency"></div>
+    <figcaption>Figure {{figLatency}}: End-to-end restore latency: memory resume+first exec versus applying the file diff into a warm pooled VM. Error bars are 95% bootstrap CIs.</figcaption>
+  </figure>
+
+  <div class="table-wrap">
+    <table class="booktabs" id="tab-p7">
+      <thead>
+        <tr>
+          <th>Workload</th>
+          <th>Dirty memory</th>
+          <th>File diff</th>
+          <th>Pause ms</th>
+          <th>Diff save ms</th>
+          <th>Resume ms</th>
+          <th>Diff → fresh ms</th>
+          <th>Diff → warm ms</th>
+          <th>Identical</th>
+        </tr>
+      </thead>
+      <tbody><!--P7_ROWS--></tbody>
+    </table>
+    <p class="table-caption">Table {{tabKvm}}: Medians of {{pSevenTrials}} trials per workload on a GitHub Actions ubuntu-24.04 KVM runner (<span class="mono">results/p7_kvm.json</span>). Memory path: Jasmine pause (Firecracker Diff snapshot) then resume and first exec. Diff path: in-guest tar of changed files, then a sandbox from a fresh create or a pre-warmed pool.</p>
+  </div>
+</section>
+
+<section id="design">
+  <h2><span class="secnum">{{secDesign}}</span> Design</h2>
+  <p>Diff-first checkpoints, with memory as the fallback:</p>
+  <ol>
+    <li><b>Pool.</b> Keep warm sandboxes restored from a small set of base images
+      (repository plus dependencies).</li>
+    <li><b>After each tool call.</b> If the agent’s shell has no live descendants,
+      the checkpoint is the changed-file diff against the base image plus
+      <span class="mono">cwd</span> and environment; release the sandbox to the pool.
+      Otherwise keep it resident or take a memory snapshot as today.</li>
+    <li><b>On the next tool call.</b> Take any warm sandbox with the right base image,
+      apply the diff, restore <span class="mono">cwd</span> and environment, and run.</li>
+  </ol>
+  <p>
+    An idle agent then costs only the storage for its diff, not RAM held while the model
+    thinks. Migrating or forking a sandbox means copying kilobytes. Pool size is set by
+    active tool calls, not open sessions. Change tracking need not walk the filesystem as
+    our prototype does: an overlay upper directory or a reflinked disk with block-level
+    change tracking gives the diff directly.
+  </p>
+</section>
+
+<section id="limits">
+  <h2><span class="secnum">{{secLimits}}</span> Limitations</h2>
+  <ul>
+    <li><b>Workloads.</b> Two agents (OpenHands, SWE-agent) on Python repositories.
+      Agents that keep a REPL or Jupyter kernel alive, browser agents and long-running
+      dev servers are the fallback case; their frequency elsewhere is unmeasured.</li>
+    <li><b>Horizon.</b> Each fidelity check covers only the next command. Because the
+      diff is cumulative from the base image, it is re-checked at every later checkpoint,
+      but longer-horizon divergence is not tested directly.</li>
+    <li><b>Environment.</b> Replay ran in containers, not VMs, and both copies shared
+      the container’s system packages, which causes some mismatches.</li>
+    <li><b>Detection.</b> Live state is detected by listing descendants of the agent’s
+      shell. Daemons that detach and re-parent to init would be missed; p1’s static scan
+      covers them.</li>
+    <li><b>p7 workloads</b> are synthetic writes sized to the measured distribution plus
+      one real <span class="mono">pip install</span>, not replayed trajectories.</li>
   </ul>
-</div></section>
+</section>
 
-<section id="cite"><div class="wrap">
-  <div class="kicker reveal">Cite</div>
-  <h2 class="reveal">Read it, run it, check it.</h2>
-  <p class="reveal">The paper, every script (Kaggle kernels plus a GitHub Actions workflow for the KVM run) and all raw results are public.</p>
-<pre class="reveal">@misc{shah2026agentsandboxes,
+<section id="refs">
+  <h2>References</h2>
+  <ol class="refs">
+    <li>Y.&nbsp;Dong et al. DeltaBox: Scaling stateful AI agents with millisecond-level sandbox checkpoint/rollback. arXiv:2605.22781, 2026.</li>
+    <li>Wu et al. Crab: A semantics-aware checkpoint/restore runtime for agent sandboxes. arXiv:2604.28138, 2026.</li>
+    <li>M.&nbsp;Li et al. AgentZip: memory compression for AI agent sandboxes. arXiv:2609.11294, 2026.</li>
+    <li>TideSand: Performance-accurate sandbox multiplexing for LLM agents. arXiv:2611.31118, 2026.</li>
+    <li>Tide: Reclaiming phased memory in agent microVMs. arXiv:2609.40082, 2026.</li>
+    <li>Y.&nbsp;Zhang, R.&nbsp;Yang et al. SpecBox: Speculative sandbox scheduling for efficient LLM agent serving. arXiv:2607.23933, 2026.</li>
+    <li>DeepSeek Elastic Compute (DSec): A sandbox infrastructure for effective agentic training at scale. arXiv:2609.22978, 2026.</li>
+    <li>I.&nbsp;Badertdinov et al. SWE-rebench: An automated pipeline for task collection and decontaminated evaluation of software engineering agents. arXiv:2505.20411, 2025.</li>
+    <li>Jasmine: open-source Firecracker sandboxes for AI agents. <a href="https://github.com/arjunkshah12345-hash/jasmine-sandbox">github.com/arjunkshah12345-hash/jasmine-sandbox</a>.</li>
+    <li>Code and data for this paper. <a href="https://github.com/arjunkshah12345-hash/agent-sandbox-memory">github.com/arjunkshah12345-hash/agent-sandbox-memory</a>.</li>
+  </ol>
+  <p style="margin-top:1.2em"><b>Cite.</b></p>
+<pre class="bib">@misc{shah2026agentsandboxes,
   title  = {Agent Sandboxes Rarely Need Their Memory:
             Diff-first Checkpoints for AI Coding Agents},
   author = {Shah, Arjun},
   year   = {2026},
   url    = {https://github.com/arjunkshah12345-hash/agent-sandbox-memory}
 }</pre>
-</div></section>
+</section>
+
 </main>
 
-<footer><div class="wrap">
-  <span>Jasmine Research · Built on <a href="https://tryjasmine.dev">Jasmine</a>, open-source Firecracker sandboxes for AI agents.</span>
-  <span><a href="agent-sandboxes-rarely-need-their-memory.pdf">PDF</a> · <a href="https://github.com/arjunkshah12345-hash/agent-sandbox-memory">GitHub</a></span>
-</div></footer>
+<footer>
+  <div class="wrap">
+    <span>Arjun Shah · Jasmine Research</span>
+    <span>
+      <a href="agent-sandboxes-rarely-need-their-memory.pdf">PDF</a>
+      ·
+      <a href="https://github.com/arjunkshah12345-hash/agent-sandbox-memory">GitHub</a>
+    </span>
+  </div>
+</footer>
 
 <script>
+<!--PLOTS_JS-->
+</script>
+<script>
 /*DATA*/
-// ordered-dither hero: a slow drifting field rendered through a 4x4 Bayer matrix
-(function(){const c=document.getElementById('dither'),x=c.getContext('2d');const B=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];const S=4;let w,h,img,t=0;
-function size(){w=Math.ceil(c.clientWidth/S);h=Math.ceil(c.clientHeight/S);c.width=w;c.height=h;img=x.createImageData(w,h);c.style.imageRendering='pixelated'}
-size();addEventListener('resize',size);const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
-function frame(){const d=img.data;for(let j=0;j<h;j++)for(let i=0;i<w;i++){const u=i/w,v=j/h;let f=.5+.5*Math.sin(u*5.5+t*.6+Math.sin(v*3.1-t*.4)*1.6)*Math.cos(v*4.2-t*.3);f*=Math.max(0,1.15-v*1.1)*(0.35+u*.75);const on=f*16>B[(j&3)*4+(i&3)]+.5;const k=(j*w+i)*4;if(on){const pink=(i*7+j*13)%23===0;d[k]=pink?240:166;d[k+1]=pink?183:232;d[k+2]=pink?204:107;d[k+3]=pink?150:70}else d[k+3]=0}x.putImageData(img,0,0);t+=.012;if(!still)requestAnimationFrame(frame)}frame()})();
 
-// CDF chart
-(function(){const s=document.getElementById('cdf'),tip=document.getElementById('tip');const W=480,H=300,L=46,R=14,T=12,Bm=36;const lx=v=>Math.log10(v);const x0=lx(100),x1=lx(Math.max(...CDF)*1.1);
-const X=v=>L+(lx(v)-x0)/(x1-x0)*(W-L-R),Y=f=>T+(1-f)*(H-T-Bm);let g='';
-[100,1e3,1e4,1e5,1e6,1e7].forEach(v=>{if(lx(v)>x1)return;g+=`<line x1="${X(v)}" x2="${X(v)}" y1="${T}" y2="${H-Bm}" stroke="#1d211d"/><text x="${X(v)}" y="${H-Bm+18}" fill="#8a9387" font-size="11" text-anchor="middle" font-family="Geist Mono">${v>=1e6?v/1e6+' MB':v>=1e3?v/1e3+' KB':v+' B'}</text>`});
-[0,.25,.5,.75,1].forEach(f=>{g+=`<line x1="${L}" x2="${W-R}" y1="${Y(f)}" y2="${Y(f)}" stroke="#1d211d"/><text x="${L-8}" y="${Y(f)+4}" fill="#8a9387" font-size="11" text-anchor="end" font-family="Geist Mono">${f*100}%</text>`});
-let p='',n=CDF.length;CDF.forEach((v,i)=>{p+=(i?'L':'M')+X(v).toFixed(1)+' '+Y((i+1)/n).toFixed(1)});
-g+=`<path d="${p} L ${X(CDF[n-1])} ${Y(0)} L ${X(CDF[0])} ${Y(0)} Z" fill="rgba(166,232,107,.08)"/><path id="cdfline" d="${p}" fill="none" stroke="#a6e86b" stroke-width="2.2"/><line id="cx" y1="${T}" y2="${H-Bm}" stroke="#f0b7cc" opacity="0"/><circle id="cd" r="4" fill="#f0b7cc" opacity="0"/>`;
-s.innerHTML=g;const line=s.querySelector('#cdfline'),len=line.getTotalLength();line.style.strokeDasharray=len;line.style.strokeDashoffset=len;
-new IntersectionObserver((e,o)=>{if(e[0].isIntersecting){line.style.transition='stroke-dashoffset 1.8s cubic-bezier(.2,.8,.2,1)';line.style.strokeDashoffset=0;o.disconnect()}},{threshold:.4}).observe(s);
-const fmt=b=>b>=1e6?(b/1e6).toFixed(1)+' MB':b>=1e3?(b/1e3).toFixed(1)+' KB':b+' B';
-s.addEventListener('mousemove',ev=>{const r=s.getBoundingClientRect(),mx=(ev.clientX-r.left)/r.width*W;let i=0;while(i<n-1&&X(CDF[i])<mx)i++;const cx=X(CDF[i]),cy=Y((i+1)/n);
-s.querySelector('#cx').setAttribute('x1',cx);s.querySelector('#cx').setAttribute('x2',cx);s.querySelector('#cx').setAttribute('opacity',.5);const d=s.querySelector('#cd');d.setAttribute('cx',cx);d.setAttribute('cy',cy);d.setAttribute('opacity',1);
-tip.style.opacity=1;tip.textContent=`${Math.round((i+1)/n*100)}% ≤ ${fmt(CDF[i])}`;tip.style.left=(cx/W*r.width+14)+'px';tip.style.top=(cy/H*r.height+40)+'px'});
-s.addEventListener('mouseleave',()=>{tip.style.opacity=0})})();
+(function () {
+  "use strict";
+  // Reveal optional TOC entries when sections exist in the DOM.
+  document.querySelectorAll(".toc-opt").forEach(function (li) {
+    var id = li.getAttribute("data-requires");
+    if (id && document.getElementById(id)) li.hidden = false;
+  });
 
-// KVM table
-(function(){const tb=document.querySelector('#p7 tbody');const fmt=b=>b==null?'n/a':b>=1e6?(b/1e6).toFixed(1)+' MB':(b/1e3).toFixed(0)+' KB';
-tb.innerHTML=P7.map(r=>`<tr><td>${r.name}</td><td>${fmt(r.dirty)}</td><td class="win">${fmt(r.diff)}</td><td>${r.pause.toFixed(0)}</td><td class="${r.ckpt<r.pause?'win':''}">${r.ckpt.toFixed(0)}</td><td>${r.resume.toFixed(0)}</td><td class="${r.fresh<r.resume?'win':''}">${r.fresh.toFixed(0)}</td><td class="${r.pool<r.resume?'win':''}">${r.pool.toFixed(0)}</td><td>${r.ok}</td></tr>`).join('')})();
+  var D = typeof DATA !== "undefined" ? DATA : {};
+  var P = window.Plots;
 
-// reveal + bars
-const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');e.target.querySelectorAll('.bar').forEach(b=>b.style.width=b.dataset.w+'%');io.unobserve(e.target)}}),{threshold:.15});
-document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+  if (P && D.cdf && D.cdf.length) {
+    P.cdf(document.getElementById("plot-cdf"), D.cdf, {
+      logX: true,
+      floor: 100,
+      xmin: 100,
+      height: 300,
+      xLabel: "checkpoint size (gzip)",
+      yLabel: "fraction of checkpoints",
+      aria: "CDF of checkpoint sizes"
+    });
+  }
+
+  if (P && D.fidelity && D.fidelity.series) {
+    P.bars(document.getElementById("plot-fid"), D.fidelity.categories, D.fidelity.series, {
+      ymin: 0.98,
+      ymax: 1.0,
+      height: 260,
+      yFormat: function (v) { return (v * 100).toFixed(1) + "%"; },
+      yLabel: "identical fraction",
+      tipFormat: function (v) { return (v * 100).toFixed(2) + "%"; },
+      aria: "Fidelity across iterations"
+    });
+  }
+
+  if (P && D.p7 && D.p7.categories && D.p7.categories.length) {
+    P.bars(document.getElementById("plot-state"), D.p7.categories, D.p7.state, {
+      logY: true,
+      floor: 1e3,
+      height: 300,
+      yLabel: "bytes",
+      yFormat: P.fmtBytes,
+      tipFormat: function (v) { return P.fmtBytes(v); },
+      aria: "State size comparison"
+    });
+    P.bars(document.getElementById("plot-latency"), D.p7.categories, D.p7.latency, {
+      ymin: 0,
+      height: 300,
+      yLabel: "milliseconds",
+      yFormat: function (v) { return Math.round(v) + " ms"; },
+      tipFormat: function (v) { return v.toFixed(1) + " ms"; },
+      aria: "Restore latency comparison"
+    });
+  }
+
+  // Optional q1 hooks
+  if (P && D.q1) {
+    var q = D.q1;
+    if (q.taxonomy && document.getElementById("plot-taxonomy")) {
+      P.stackedBars(document.getElementById("plot-taxonomy"), q.taxonomy.categories, q.taxonomy.stacks, {
+        height: 300,
+        yLabel: "tool calls",
+        yFormat: function (v) { return P.fmtNum(v, 0); },
+        aria: "Tool-call taxonomy"
+      });
+    }
+    if (q.hits && document.getElementById("plot-hits")) {
+      P.bars(document.getElementById("plot-hits"), q.hits.categories, q.hits.series, {
+        ymin: 0,
+        ymax: 1,
+        height: 280,
+        yFormat: P.fmtPct,
+        yLabel: "hit rate",
+        tipFormat: function (v) { return P.fmtPct(v); },
+        aria: "Hit rates by kind"
+      });
+    }
+    if (q.scaling && q.scaling.series && document.getElementById("plot-scaling")) {
+      P.lines(document.getElementById("plot-scaling"), q.scaling.series, {
+        ymin: 0,
+        ymax: 1,
+        height: 300,
+        xLabel: "rollouts k",
+        yLabel: "hit rate",
+        xFormat: function (v) { return String(v); },
+        yFormat: P.fmtPct,
+        tipFormat: function (v) { return P.fmtPct(v); },
+        aria: "Hit rate versus k"
+      });
+    }
+  }
+
+  // Optional e3 hooks
+  if (P && D.e3 && D.e3.categories && document.getElementById("plot-obs")) {
+    P.bars(document.getElementById("plot-obs"), D.e3.categories, D.e3.series, {
+      ymin: 0,
+      ymax: 1,
+      height: 280,
+      yFormat: P.fmtPct,
+      yLabel: "hit rate",
+      tipFormat: function (v) { return P.fmtPct(v); },
+      aria: "Observational hit rates by scope"
+    });
+  }
+})();
 </script>
 </body>
 </html>
