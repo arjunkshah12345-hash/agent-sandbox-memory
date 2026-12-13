@@ -508,7 +508,7 @@ def main() -> int:
                 f"{fw} EVAL: correct_norm {pct(e['correct_norm'], 2)} < 90% pre-registered safety bar "
                 f"(H1 falsification criterion); memoization would be unsafe even when keys hit."
             )
-        # Per-kind: file reads more/less cacheable than writes
+        # Per-kind asymmetries
         ed = memo.get(f"{fw}/eval") or {}
         fr, fw_ = ed.get("file_r") or {}, ed.get("file_w") or {}
         if fr.get("hit_rate") is not None and fw_.get("hit_rate") is not None:
@@ -517,8 +517,41 @@ def main() -> int:
                     f"{fw} EVAL: file_w hit_rate {pct(fw_['hit_rate'], 2)} exceeds file_r "
                     f"{pct(fr['hit_rate'], 2)} by >10 pp — surprising if reads dominate shared prefixes."
                 )
+            if float(fw_["hit_rate"]) < 0.01 and float(fr["hit_rate"]) > 0.10:
+                exploratory.append(
+                    f"{fw} EVAL: file_w hit_rate {pct(fw_['hit_rate'], 2)} ≈0 while file_r is "
+                    f"{pct(fr['hit_rate'], 2)} — edits almost never collide at a shared history key "
+                    f"(only {int(fw_.get('hits') or 0)} hits / {int(fw_.get('calls') or 0):,} calls)."
+                )
+        if fr.get("correct_norm") is not None and float(fr["correct_norm"]) < 0.90:
+            exploratory.append(
+                f"{fw} EVAL: file_r correct_norm {pct(fr['correct_norm'], 2)} < 90% — "
+                f"view/read hits are surprisingly non-deterministic after normalization."
+            )
+        sm = ed.get("sh_mut") or {}
+        if (
+            sm.get("correct_exact") is not None
+            and sm.get("correct_norm") is not None
+            and float(sm["correct_norm"]) - float(sm["correct_exact"]) >= 0.20
+        ):
+            exploratory.append(
+                f"{fw} EVAL: sh_mut exact correctness {pct(sm['correct_exact'], 2)} vs "
+                f"normalized {pct(sm['correct_norm'], 2)} — large normalizer gap on mutating shell."
+            )
+        # Full-corpus hit rate vs pre-reg k=8 bar
+        if e.get("hit_rate") is not None and float(e["hit_rate"]) < 0.10:
+            exploratory.append(
+                f"{fw} EVAL full-corpus hit_rate {pct(e['hit_rate'], 2)} < 10% "
+                f"(pre-registered k=8 falsification threshold); scaling subset may still clear it."
+            )
         # Scaling: does hit rate rise sublinearly?
         sc = scaling.get(fw) or {}
+        n_big = int(sc.get("n_instances") or 0)
+        if n_big and n_big < 30:
+            exploratory.append(
+                f"{fw} scaling: only {n_big} instances with ≥32 runs — bootstrap CIs are wide; "
+                f"treat the k-curve as fragile."
+            )
         ks = sorted(int(k) for k in sc if str(k).isdigit())
         if len(ks) >= 2:
             h2 = (sc.get(str(ks[0])) or {}).get("hit_rate")
@@ -528,6 +561,14 @@ def main() -> int:
                     f"{fw} scaling: hit_rate at k={ks[-1]} ({pct(h32, 2)}) < k={ks[0]} "
                     f"({pct(h2, 2)}) — monotone increase assumption fails."
                 )
+            cell8 = sc.get("8")
+            if cell8 and cell8.get("ci95"):
+                lo, hi = cell8["ci95"]
+                if lo is not None and float(lo) < 0.10 < float(hi or 0):
+                    exploratory.append(
+                        f"{fw} scaling k=8: 95% CI [{pct(lo, 2)}, {pct(hi, 2)}] straddles the "
+                        f"10% falsification threshold (point estimate {pct(cell8.get('hit_rate'), 2)})."
+                    )
 
     # Distribution acceptance flags
     for fw, d in distributions.items():
