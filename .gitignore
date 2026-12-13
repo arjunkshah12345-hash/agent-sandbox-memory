@@ -1,2 +1,6 @@
 **/out/
 **/out2/
+__pycache__/
+*.aux
+*.log
+*.xdv

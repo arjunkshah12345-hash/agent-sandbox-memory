@@ -1,0 +1,7 @@
+\paragraph{The remaining mismatches (p6).}
+\begin{itemize}
+\item \textbf{2 Shared system packages.} Both copies ran in one container and shared its system \texttt{dist-packages}, so a \texttt{pip install} in one copy changed what the other saw. Separate VMs would not share this.
+\item \textbf{2 Bytecode-cache warnings.} Python printed a one-time \texttt{SyntaxWarning} while compiling a system library in whichever copy ran without the shared .pyc cache. The difference is on stderr only.
+\item \textbf{1 Live process, correctly flagged.} A backgrounded \texttt{apt-get install} was still writing to the terminal. The detector marked the checkpoint live, so the design takes the memory-snapshot fallback here. It is the only flagged checkpoint out of 1,200.
+\item \textbf{1 Inconclusive.} The reference copy's captured output was stale (the previous command's error), so there was nothing valid to compare against.
+\end{itemize}

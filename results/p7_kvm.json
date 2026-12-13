@@ -1,0 +1,1270 @@
+{
+ "p50 (6 files, 11 KB)": {
+  "summary": {
+   "create_ms": {
+    "p50": 33.59,
+    "p90": 40.01,
+    "n": 20
+   },
+   "diff_ckpt_ms": {
+    "p50": 301.095,
+    "p90": 316.21,
+    "n": 20
+   },
+   "diff_bytes": {
+    "p50": 11284.5,
+    "p90": 11289,
+    "n": 20
+   },
+   "diff_files": {
+    "p50": 6.0,
+    "p90": 6,
+    "n": 20
+   },
+   "mem_pause_ms": {
+    "p50": 244.78,
+    "p90": 393.2,
+    "n": 20
+   },
+   "mem_dirty_bytes": {
+    "p50": 17276928.0,
+    "p90": 18132992,
+    "n": 20
+   },
+   "mem_resume_ms": {
+    "p50": 41.69,
+    "p90": 45.71,
+    "n": 20
+   },
+   "mem_resume_exec_ms": {
+    "p50": 64.67,
+    "p90": 71.27,
+    "n": 20
+   },
+   "diff_restore_fresh_ms": {
+    "p50": 107.235,
+    "p90": 115.72,
+    "n": 20
+   },
+   "diff_restore_pool_ms": {
+    "p50": 55.285,
+    "p90": 57.47,
+    "n": 20
+   },
+   "identical": "20/20"
+  },
+  "rows": [
+   {
+    "create_ms": 33.07,
+    "diff_ckpt_ms": 311.89,
+    "diff_bytes": 11290,
+    "diff_files": 6,
+    "mem_pause_ms": 326.54,
+    "mem_dirty_bytes": 17707008,
+    "mem_resume_ms": 44.42,
+    "mem_resume_exec_ms": 69.89,
+    "diff_restore_fresh_ms": 101.72,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 56.42
+   },
+   {
+    "create_ms": 33.19,
+    "diff_ckpt_ms": 294.5,
+    "diff_bytes": 11287,
+    "diff_files": 6,
+    "mem_pause_ms": 358.5,
+    "mem_dirty_bytes": 17342464,
+    "mem_resume_ms": 40.18,
+    "mem_resume_exec_ms": 64.4,
+    "diff_restore_fresh_ms": 102.17,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 56.56
+   },
+   {
+    "create_ms": 34.77,
+    "diff_ckpt_ms": 297.0,
+    "diff_bytes": 11285,
+    "diff_files": 6,
+    "mem_pause_ms": 335.38,
+    "mem_dirty_bytes": 17313792,
+    "mem_resume_ms": 38.15,
+    "mem_resume_exec_ms": 62.48,
+    "diff_restore_fresh_ms": 105.6,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 54.06
+   },
+   {
+    "create_ms": 37.82,
+    "diff_ckpt_ms": 278.66,
+    "diff_bytes": 11280,
+    "diff_files": 6,
+    "mem_pause_ms": 333.26,
+    "mem_dirty_bytes": 17186816,
+    "mem_resume_ms": 43.89,
+    "mem_resume_exec_ms": 65.16,
+    "diff_restore_fresh_ms": 108.0,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 56.29
+   },
+   {
+    "create_ms": 31.51,
+    "diff_ckpt_ms": 300.42,
+    "diff_bytes": 11285,
+    "diff_files": 6,
+    "mem_pause_ms": 247.79,
+    "mem_dirty_bytes": 17989632,
+    "mem_resume_ms": 43.71,
+    "mem_resume_exec_ms": 71.27,
+    "diff_restore_fresh_ms": 105.38,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 57.33
+   },
+   {
+    "create_ms": 31.71,
+    "diff_ckpt_ms": 309.99,
+    "diff_bytes": 11287,
+    "diff_files": 6,
+    "mem_pause_ms": 239.65,
+    "mem_dirty_bytes": 18132992,
+    "mem_resume_ms": 38.82,
+    "mem_resume_exec_ms": 63.42,
+    "diff_restore_fresh_ms": 115.72,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 54.03
+   },
+   {
+    "create_ms": 28.76,
+    "diff_ckpt_ms": 312.24,
+    "diff_bytes": 11284,
+    "diff_files": 6,
+    "mem_pause_ms": 242.2,
+    "mem_dirty_bytes": 17092608,
+    "mem_resume_ms": 39.7,
+    "mem_resume_exec_ms": 63.6,
+    "diff_restore_fresh_ms": 103.36,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 55.75
+   },
+   {
+    "create_ms": 28.69,
+    "diff_ckpt_ms": 316.21,
+    "diff_bytes": 11284,
+    "diff_files": 6,
+    "mem_pause_ms": 252.51,
+    "mem_dirty_bytes": 17440768,
+    "mem_resume_ms": 39.94,
+    "mem_resume_exec_ms": 59.27,
+    "diff_restore_fresh_ms": 106.22,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 55.07
+   },
+   {
+    "create_ms": 30.14,
+    "diff_ckpt_ms": 301.77,
+    "diff_bytes": 11278,
+    "diff_files": 6,
+    "mem_pause_ms": 196.32,
+    "mem_dirty_bytes": 16953344,
+    "mem_resume_ms": 40.55,
+    "mem_resume_exec_ms": 61.33,
+    "diff_restore_fresh_ms": 111.85,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 54.23
+   },
+   {
+    "create_ms": 36.42,
+    "diff_ckpt_ms": 296.83,
+    "diff_bytes": 11280,
+    "diff_files": 6,
+    "mem_pause_ms": 211.66,
+    "mem_dirty_bytes": 16924672,
+    "mem_resume_ms": 45.71,
+    "mem_resume_exec_ms": 68.22,
+    "diff_restore_fresh_ms": 109.19,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 56.41
+   },
+   {
+    "create_ms": 33.99,
+    "diff_ckpt_ms": 304.44,
+    "diff_bytes": 11285,
+    "diff_files": 6,
+    "mem_pause_ms": 247.36,
+    "mem_dirty_bytes": 18149376,
+    "mem_resume_ms": 43.56,
+    "mem_resume_exec_ms": 70.83,
+    "diff_restore_fresh_ms": 107.17,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 55.4
+   },
+   {
+    "create_ms": 29.94,
+    "diff_ckpt_ms": 288.73,
+    "diff_bytes": 11281,
+    "diff_files": 6,
+    "mem_pause_ms": 248.13,
+    "mem_dirty_bytes": 16789504,
+    "mem_resume_ms": 39.25,
+    "mem_resume_exec_ms": 62.02,
+    "diff_restore_fresh_ms": 104.3,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 53.79
+   },
+   {
+    "create_ms": 35.31,
+    "diff_ckpt_ms": 290.63,
+    "diff_bytes": 11289,
+    "diff_files": 6,
+    "mem_pause_ms": 240.11,
+    "mem_dirty_bytes": 17223680,
+    "mem_resume_ms": 42.84,
+    "mem_resume_exec_ms": 65.94,
+    "diff_restore_fresh_ms": 107.3,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 54.3
+   },
+   {
+    "create_ms": 35.21,
+    "diff_ckpt_ms": 292.17,
+    "diff_bytes": 11285,
+    "diff_files": 6,
+    "mem_pause_ms": 230.86,
+    "mem_dirty_bytes": 17240064,
+    "mem_resume_ms": 40.92,
+    "mem_resume_exec_ms": 68.4,
+    "diff_restore_fresh_ms": 113.93,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 54.2
+   },
+   {
+    "create_ms": 44.02,
+    "diff_ckpt_ms": 309.04,
+    "diff_bytes": 11277,
+    "diff_files": 6,
+    "mem_pause_ms": 205.02,
+    "mem_dirty_bytes": 17108992,
+    "mem_resume_ms": 44.67,
+    "mem_resume_exec_ms": 63.12,
+    "diff_restore_fresh_ms": 105.79,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 55.17
+   },
+   {
+    "create_ms": 27.78,
+    "diff_ckpt_ms": 313.86,
+    "diff_bytes": 11282,
+    "diff_files": 6,
+    "mem_pause_ms": 393.2,
+    "mem_dirty_bytes": 17985536,
+    "mem_resume_ms": 41.79,
+    "mem_resume_exec_ms": 68.0,
+    "diff_restore_fresh_ms": 111.77,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 57.47
+   },
+   {
+    "create_ms": 30.16,
+    "diff_ckpt_ms": 292.46,
+    "diff_bytes": 11283,
+    "diff_files": 6,
+    "mem_pause_ms": 582.78,
+    "mem_dirty_bytes": 16728064,
+    "mem_resume_ms": 44.23,
+    "mem_resume_exec_ms": 64.94,
+    "diff_restore_fresh_ms": 108.25,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 53.92
+   },
+   {
+    "create_ms": 37.85,
+    "diff_ckpt_ms": 300.28,
+    "diff_bytes": 11286,
+    "diff_files": 6,
+    "mem_pause_ms": 213.33,
+    "mem_dirty_bytes": 17977344,
+    "mem_resume_ms": 41.59,
+    "mem_resume_exec_ms": 61.77,
+    "diff_restore_fresh_ms": 113.62,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 72.54
+   },
+   {
+    "create_ms": 40.01,
+    "diff_ckpt_ms": 316.37,
+    "diff_bytes": 11286,
+    "diff_files": 6,
+    "mem_pause_ms": 233.74,
+    "mem_dirty_bytes": 16965632,
+    "mem_resume_ms": 47.85,
+    "mem_resume_exec_ms": 86.05,
+    "diff_restore_fresh_ms": 161.52,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 55.65
+   },
+   {
+    "create_ms": 34.63,
+    "diff_ckpt_ms": 314.72,
+    "diff_bytes": 11281,
+    "diff_files": 6,
+    "mem_pause_ms": 229.05,
+    "mem_dirty_bytes": 17383424,
+    "mem_resume_ms": 38.45,
+    "mem_resume_exec_ms": 60.78,
+    "diff_restore_fresh_ms": 104.42,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 53.91
+   }
+  ]
+ },
+ "p90 (31 files, 229 KB)": {
+  "summary": {
+   "create_ms": {
+    "p50": 36.36,
+    "p90": 44.92,
+    "n": 20
+   },
+   "diff_ckpt_ms": {
+    "p50": 314.265,
+    "p90": 327.52,
+    "n": 20
+   },
+   "diff_bytes": {
+    "p50": 230179.5,
+    "p90": 230192,
+    "n": 20
+   },
+   "diff_files": {
+    "p50": 31.0,
+    "p90": 31,
+    "n": 20
+   },
+   "mem_pause_ms": {
+    "p50": 233.89,
+    "p90": 252.13,
+    "n": 20
+   },
+   "mem_dirty_bytes": {
+    "p50": 17909760.0,
+    "p90": 18608128,
+    "n": 20
+   },
+   "mem_resume_ms": {
+    "p50": 48.075,
+    "p90": 89.77,
+    "n": 20
+   },
+   "mem_resume_exec_ms": {
+    "p50": 65.89500000000001,
+    "p90": 111.5,
+    "n": 20
+   },
+   "diff_restore_fresh_ms": {
+    "p50": 130.925,
+    "p90": 187.72,
+    "n": 20
+   },
+   "diff_restore_pool_ms": {
+    "p50": 76.11,
+    "p90": 86.15,
+    "n": 20
+   },
+   "identical": "20/20"
+  },
+  "rows": [
+   {
+    "create_ms": 35.78,
+    "diff_ckpt_ms": 304.34,
+    "diff_bytes": 230176,
+    "diff_files": 31,
+    "mem_pause_ms": 273.88,
+    "mem_dirty_bytes": 18608128,
+    "mem_resume_ms": 50.34,
+    "mem_resume_exec_ms": 66.0,
+    "diff_restore_fresh_ms": 126.7,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 71.98
+   },
+   {
+    "create_ms": 38.46,
+    "diff_ckpt_ms": 314.03,
+    "diff_bytes": 230172,
+    "diff_files": 31,
+    "mem_pause_ms": 219.99,
+    "mem_dirty_bytes": 17489920,
+    "mem_resume_ms": 47.87,
+    "mem_resume_exec_ms": 66.8,
+    "diff_restore_fresh_ms": 124.17,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 73.36
+   },
+   {
+    "create_ms": 31.9,
+    "diff_ckpt_ms": 311.01,
+    "diff_bytes": 230185,
+    "diff_files": 31,
+    "mem_pause_ms": 234.48,
+    "mem_dirty_bytes": 18038784,
+    "mem_resume_ms": 87.95,
+    "mem_resume_exec_ms": 106.38,
+    "diff_restore_fresh_ms": 171.49,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 78.87
+   },
+   {
+    "create_ms": 44.92,
+    "diff_ckpt_ms": 311.23,
+    "diff_bytes": 230186,
+    "diff_files": 31,
+    "mem_pause_ms": 220.06,
+    "mem_dirty_bytes": 17379328,
+    "mem_resume_ms": 37.25,
+    "mem_resume_exec_ms": 54.02,
+    "diff_restore_fresh_ms": 122.43,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 76.24
+   },
+   {
+    "create_ms": 36.89,
+    "diff_ckpt_ms": 306.63,
+    "diff_bytes": 230191,
+    "diff_files": 31,
+    "mem_pause_ms": 235.12,
+    "mem_dirty_bytes": 17817600,
+    "mem_resume_ms": 57.11,
+    "mem_resume_exec_ms": 74.25,
+    "diff_restore_fresh_ms": 120.38,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 72.49
+   },
+   {
+    "create_ms": 39.39,
+    "diff_ckpt_ms": 314.42,
+    "diff_bytes": 230182,
+    "diff_files": 31,
+    "mem_pause_ms": 241.12,
+    "mem_dirty_bytes": 18518016,
+    "mem_resume_ms": 46.25,
+    "mem_resume_exec_ms": 61.91,
+    "diff_restore_fresh_ms": 119.02,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 80.35
+   },
+   {
+    "create_ms": 43.18,
+    "diff_ckpt_ms": 318.45,
+    "diff_bytes": 230170,
+    "diff_files": 31,
+    "mem_pause_ms": 236.78,
+    "mem_dirty_bytes": 17928192,
+    "mem_resume_ms": 60.14,
+    "mem_resume_exec_ms": 111.5,
+    "diff_restore_fresh_ms": 188.14,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 83.08
+   },
+   {
+    "create_ms": 35.83,
+    "diff_ckpt_ms": 313.66,
+    "diff_bytes": 230197,
+    "diff_files": 31,
+    "mem_pause_ms": 238.52,
+    "mem_dirty_bytes": 17248256,
+    "mem_resume_ms": 104.6,
+    "mem_resume_exec_ms": 125.21,
+    "diff_restore_fresh_ms": 134.41,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 72.46
+   },
+   {
+    "create_ms": 35.5,
+    "diff_ckpt_ms": 308.43,
+    "diff_bytes": 230178,
+    "diff_files": 31,
+    "mem_pause_ms": 239.59,
+    "mem_dirty_bytes": 18890752,
+    "mem_resume_ms": 48.28,
+    "mem_resume_exec_ms": 65.79,
+    "diff_restore_fresh_ms": 130.54,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 71.46
+   },
+   {
+    "create_ms": 39.38,
+    "diff_ckpt_ms": 314.64,
+    "diff_bytes": 230192,
+    "diff_files": 31,
+    "mem_pause_ms": 218.91,
+    "mem_dirty_bytes": 18419712,
+    "mem_resume_ms": 46.25,
+    "mem_resume_exec_ms": 61.88,
+    "diff_restore_fresh_ms": 131.94,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 78.44
+   },
+   {
+    "create_ms": 38.99,
+    "diff_ckpt_ms": 327.52,
+    "diff_bytes": 230181,
+    "diff_files": 31,
+    "mem_pause_ms": 252.13,
+    "mem_dirty_bytes": 18477056,
+    "mem_resume_ms": 47.26,
+    "mem_resume_exec_ms": 64.59,
+    "diff_restore_fresh_ms": 187.72,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 87.29
+   },
+   {
+    "create_ms": 43.99,
+    "diff_ckpt_ms": 317.79,
+    "diff_bytes": 230187,
+    "diff_files": 31,
+    "mem_pause_ms": 227.11,
+    "mem_dirty_bytes": 17694720,
+    "mem_resume_ms": 81.93,
+    "mem_resume_exec_ms": 104.0,
+    "diff_restore_fresh_ms": 139.31,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 77.93
+   },
+   {
+    "create_ms": 28.62,
+    "diff_ckpt_ms": 295.99,
+    "diff_bytes": 230179,
+    "diff_files": 31,
+    "mem_pause_ms": 233.3,
+    "mem_dirty_bytes": 17776640,
+    "mem_resume_ms": 41.15,
+    "mem_resume_exec_ms": 58.72,
+    "diff_restore_fresh_ms": 131.31,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 75.98
+   },
+   {
+    "create_ms": 32.38,
+    "diff_ckpt_ms": 314.11,
+    "diff_bytes": 230178,
+    "diff_files": 31,
+    "mem_pause_ms": 208.23,
+    "mem_dirty_bytes": 17309696,
+    "mem_resume_ms": 42.28,
+    "mem_resume_exec_ms": 58.6,
+    "diff_restore_fresh_ms": 130.14,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 79.47
+   },
+   {
+    "create_ms": 33.32,
+    "diff_ckpt_ms": 316.46,
+    "diff_bytes": 230174,
+    "diff_files": 31,
+    "mem_pause_ms": 251.04,
+    "mem_dirty_bytes": 17891328,
+    "mem_resume_ms": 45.38,
+    "mem_resume_exec_ms": 63.56,
+    "diff_restore_fresh_ms": 126.89,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 80.94
+   },
+   {
+    "create_ms": 34.72,
+    "diff_ckpt_ms": 327.97,
+    "diff_bytes": 230176,
+    "diff_files": 31,
+    "mem_pause_ms": 230.47,
+    "mem_dirty_bytes": 18124800,
+    "mem_resume_ms": 89.77,
+    "mem_resume_exec_ms": 110.33,
+    "diff_restore_fresh_ms": 140.78,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 86.15
+   },
+   {
+    "create_ms": 43.86,
+    "diff_ckpt_ms": 316.54,
+    "diff_bytes": 230186,
+    "diff_files": 31,
+    "mem_pause_ms": 227.1,
+    "mem_dirty_bytes": 17772544,
+    "mem_resume_ms": 42.87,
+    "mem_resume_exec_ms": 58.51,
+    "diff_restore_fresh_ms": 125.22,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 71.13
+   },
+   {
+    "create_ms": 35.26,
+    "diff_ckpt_ms": 295.45,
+    "diff_bytes": 230174,
+    "diff_files": 31,
+    "mem_pause_ms": 248.15,
+    "mem_dirty_bytes": 18055168,
+    "mem_resume_ms": 48.77,
+    "mem_resume_exec_ms": 66.2,
+    "diff_restore_fresh_ms": 125.59,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 71.61
+   },
+   {
+    "create_ms": 30.95,
+    "diff_ckpt_ms": 317.68,
+    "diff_bytes": 230174,
+    "diff_files": 31,
+    "mem_pause_ms": 221.26,
+    "mem_dirty_bytes": 17768448,
+    "mem_resume_ms": 39.81,
+    "mem_resume_exec_ms": 57.36,
+    "diff_restore_fresh_ms": 138.96,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 70.54
+   },
+   {
+    "create_ms": 68.73,
+    "diff_ckpt_ms": 323.68,
+    "diff_bytes": 230180,
+    "diff_files": 31,
+    "mem_pause_ms": 231.08,
+    "mem_dirty_bytes": 18468864,
+    "mem_resume_ms": 79.84,
+    "mem_resume_exec_ms": 100.46,
+    "diff_restore_fresh_ms": 183.86,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 68.66
+   }
+  ]
+ },
+ "p99 (135 files, 12 MB)": {
+  "summary": {
+   "create_ms": {
+    "p50": 37.879999999999995,
+    "p90": 99.48,
+    "n": 20
+   },
+   "diff_ckpt_ms": {
+    "p50": 697.765,
+    "p90": 721.6,
+    "n": 20
+   },
+   "diff_bytes": {
+    "p50": 12420732.0,
+    "p90": 12420832,
+    "n": 20
+   },
+   "diff_files": {
+    "p50": 135.0,
+    "p90": 135,
+    "n": 20
+   },
+   "mem_pause_ms": {
+    "p50": 531.655,
+    "p90": 643.56,
+    "n": 20
+   },
+   "mem_dirty_bytes": {
+    "p50": 55281664.0,
+    "p90": 56889344,
+    "n": 20
+   },
+   "mem_resume_ms": {
+    "p50": 93.125,
+    "p90": 114.35,
+    "n": 20
+   },
+   "mem_resume_exec_ms": {
+    "p50": 114.075,
+    "p90": 134.1,
+    "n": 20
+   },
+   "diff_restore_fresh_ms": {
+    "p50": 373.725,
+    "p90": 443.15,
+    "n": 20
+   },
+   "diff_restore_pool_ms": {
+    "p50": 313.90999999999997,
+    "p90": 340.05,
+    "n": 20
+   },
+   "identical": "20/20"
+  },
+  "rows": [
+   {
+    "create_ms": 41.95,
+    "diff_ckpt_ms": 715.45,
+    "diff_bytes": 12420470,
+    "diff_files": 135,
+    "mem_pause_ms": 643.56,
+    "mem_dirty_bytes": 54931456,
+    "mem_resume_ms": 38.86,
+    "mem_resume_exec_ms": 57.41,
+    "diff_restore_fresh_ms": 335.91,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 331.68
+   },
+   {
+    "create_ms": 40.3,
+    "diff_ckpt_ms": 679.85,
+    "diff_bytes": 12420534,
+    "diff_files": 135,
+    "mem_pause_ms": 593.46,
+    "mem_dirty_bytes": 57012224,
+    "mem_resume_ms": 99.38,
+    "mem_resume_exec_ms": 121.25,
+    "diff_restore_fresh_ms": 364.73,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 293.96
+   },
+   {
+    "create_ms": 99.83,
+    "diff_ckpt_ms": 675.06,
+    "diff_bytes": 12420533,
+    "diff_files": 135,
+    "mem_pause_ms": 730.77,
+    "mem_dirty_bytes": 55660544,
+    "mem_resume_ms": 61.98,
+    "mem_resume_exec_ms": 100.26,
+    "diff_restore_fresh_ms": 350.32,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 316.61
+   },
+   {
+    "create_ms": 36.29,
+    "diff_ckpt_ms": 703.17,
+    "diff_bytes": 12420686,
+    "diff_files": 135,
+    "mem_pause_ms": 595.14,
+    "mem_dirty_bytes": 56889344,
+    "mem_resume_ms": 53.36,
+    "mem_resume_exec_ms": 82.25,
+    "diff_restore_fresh_ms": 414.61,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 301.29
+   },
+   {
+    "create_ms": 44.77,
+    "diff_ckpt_ms": 716.12,
+    "diff_bytes": 12420794,
+    "diff_files": 135,
+    "mem_pause_ms": 547.6,
+    "mem_dirty_bytes": 56188928,
+    "mem_resume_ms": 88.31,
+    "mem_resume_exec_ms": 111.87,
+    "diff_restore_fresh_ms": 356.47,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 330.01
+   },
+   {
+    "create_ms": 37.58,
+    "diff_ckpt_ms": 695.53,
+    "diff_bytes": 12420781,
+    "diff_files": 135,
+    "mem_pause_ms": 507.53,
+    "mem_dirty_bytes": 50954240,
+    "mem_resume_ms": 109.73,
+    "mem_resume_exec_ms": 129.0,
+    "diff_restore_fresh_ms": 382.72,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 291.29
+   },
+   {
+    "create_ms": 34.83,
+    "diff_ckpt_ms": 689.75,
+    "diff_bytes": 12420703,
+    "diff_files": 135,
+    "mem_pause_ms": 489.64,
+    "mem_dirty_bytes": 54915072,
+    "mem_resume_ms": 51.89,
+    "mem_resume_exec_ms": 79.21,
+    "diff_restore_fresh_ms": 353.21,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 314.29
+   },
+   {
+    "create_ms": 34.39,
+    "diff_ckpt_ms": 691.74,
+    "diff_bytes": 12420735,
+    "diff_files": 135,
+    "mem_pause_ms": 498.14,
+    "mem_dirty_bytes": 49729536,
+    "mem_resume_ms": 114.39,
+    "mem_resume_exec_ms": 134.1,
+    "diff_restore_fresh_ms": 397.13,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 294.33
+   },
+   {
+    "create_ms": 58.01,
+    "diff_ckpt_ms": 702.32,
+    "diff_bytes": 12420821,
+    "diff_files": 135,
+    "mem_pause_ms": 467.07,
+    "mem_dirty_bytes": 54648832,
+    "mem_resume_ms": 97.94,
+    "mem_resume_exec_ms": 116.28,
+    "diff_restore_fresh_ms": 384.46,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 351.66
+   },
+   {
+    "create_ms": 37.34,
+    "diff_ckpt_ms": 700.0,
+    "diff_bytes": 12420806,
+    "diff_files": 135,
+    "mem_pause_ms": 536.19,
+    "mem_dirty_bytes": 55631872,
+    "mem_resume_ms": 43.28,
+    "mem_resume_exec_ms": 75.12,
+    "diff_restore_fresh_ms": 452.66,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 340.05
+   },
+   {
+    "create_ms": 38.18,
+    "diff_ckpt_ms": 712.28,
+    "diff_bytes": 12420705,
+    "diff_files": 135,
+    "mem_pause_ms": 542.42,
+    "mem_dirty_bytes": 52019200,
+    "mem_resume_ms": 114.15,
+    "mem_resume_exec_ms": 133.23,
+    "diff_restore_fresh_ms": 363.83,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 300.07
+   },
+   {
+    "create_ms": 31.0,
+    "diff_ckpt_ms": 683.48,
+    "diff_bytes": 12420729,
+    "diff_files": 135,
+    "mem_pause_ms": 515.28,
+    "mem_dirty_bytes": 53968896,
+    "mem_resume_ms": 65.03,
+    "mem_resume_exec_ms": 109.95,
+    "diff_restore_fresh_ms": 406.42,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 333.55
+   },
+   {
+    "create_ms": 50.09,
+    "diff_ckpt_ms": 691.33,
+    "diff_bytes": 12420843,
+    "diff_files": 135,
+    "mem_pause_ms": 496.74,
+    "mem_dirty_bytes": 51687424,
+    "mem_resume_ms": 114.35,
+    "mem_resume_exec_ms": 134.26,
+    "diff_restore_fresh_ms": 385.41,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 323.38
+   },
+   {
+    "create_ms": 36.32,
+    "diff_ckpt_ms": 681.27,
+    "diff_bytes": 12420719,
+    "diff_files": 135,
+    "mem_pause_ms": 498.53,
+    "mem_dirty_bytes": 55939072,
+    "mem_resume_ms": 105.0,
+    "mem_resume_exec_ms": 125.76,
+    "diff_restore_fresh_ms": 363.62,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 316.11
+   },
+   {
+    "create_ms": 40.89,
+    "diff_ckpt_ms": 721.6,
+    "diff_bytes": 12420718,
+    "diff_files": 135,
+    "mem_pause_ms": 545.75,
+    "mem_dirty_bytes": 54673408,
+    "mem_resume_ms": 110.63,
+    "mem_resume_exec_ms": 132.39,
+    "diff_restore_fresh_ms": 383.52,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 313.53
+   },
+   {
+    "create_ms": 31.95,
+    "diff_ckpt_ms": 691.7,
+    "diff_bytes": 12420806,
+    "diff_files": 135,
+    "mem_pause_ms": 532.54,
+    "mem_dirty_bytes": 54444032,
+    "mem_resume_ms": 50.54,
+    "mem_resume_exec_ms": 81.52,
+    "diff_restore_fresh_ms": 443.15,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 312.16
+   },
+   {
+    "create_ms": 73.17,
+    "diff_ckpt_ms": 726.47,
+    "diff_bytes": 12420787,
+    "diff_files": 135,
+    "mem_pause_ms": 530.77,
+    "mem_dirty_bytes": 56606720,
+    "mem_resume_ms": 54.22,
+    "mem_resume_exec_ms": 76.8,
+    "diff_restore_fresh_ms": 363.02,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 322.15
+   },
+   {
+    "create_ms": 34.0,
+    "diff_ckpt_ms": 706.87,
+    "diff_bytes": 12420629,
+    "diff_files": 135,
+    "mem_pause_ms": 515.44,
+    "mem_dirty_bytes": 56877056,
+    "mem_resume_ms": 112.81,
+    "mem_resume_exec_ms": 130.59,
+    "diff_restore_fresh_ms": 360.62,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 286.47
+   },
+   {
+    "create_ms": 99.48,
+    "diff_ckpt_ms": 708.65,
+    "diff_bytes": 12420832,
+    "diff_files": 135,
+    "mem_pause_ms": 545.33,
+    "mem_dirty_bytes": 56291328,
+    "mem_resume_ms": 112.22,
+    "mem_resume_exec_ms": 131.2,
+    "diff_restore_fresh_ms": 358.71,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 313.53
+   },
+   {
+    "create_ms": 32.04,
+    "diff_ckpt_ms": 684.04,
+    "diff_bytes": 12420790,
+    "diff_files": 135,
+    "mem_pause_ms": 514.52,
+    "mem_dirty_bytes": 56713216,
+    "mem_resume_ms": 69.07,
+    "mem_resume_exec_ms": 94.35,
+    "diff_restore_fresh_ms": 401.62,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 300.87
+   }
+  ]
+ },
+ "pip install requests": {
+  "summary": {
+   "create_ms": {
+    "p50": 49.83,
+    "p90": 105.12,
+    "n": 20
+   },
+   "diff_ckpt_ms": {
+    "p50": 486.26,
+    "p90": 507.88,
+    "n": 20
+   },
+   "diff_bytes": {
+    "p50": 3734543.0,
+    "p90": 3734883,
+    "n": 20
+   },
+   "diff_files": {
+    "p50": 622.0,
+    "p90": 622,
+    "n": 20
+   },
+   "mem_pause_ms": {
+    "p50": 687.7550000000001,
+    "p90": 753.02,
+    "n": 20
+   },
+   "mem_dirty_bytes": {
+    "p50": 102967296.0,
+    "p90": 109617152,
+    "n": 20
+   },
+   "mem_resume_ms": {
+    "p50": 79.39500000000001,
+    "p90": 105.9,
+    "n": 20
+   },
+   "mem_resume_exec_ms": {
+    "p50": 108.16999999999999,
+    "p90": 131.69,
+    "n": 20
+   },
+   "diff_restore_fresh_ms": {
+    "p50": 438.275,
+    "p90": 454.88,
+    "n": 20
+   },
+   "diff_restore_pool_ms": {
+    "p50": 342.04499999999996,
+    "p90": 367.97,
+    "n": 20
+   },
+   "identical": "20/20"
+  },
+  "rows": [
+   {
+    "create_ms": 42.54,
+    "diff_ckpt_ms": 484.5,
+    "diff_bytes": 3734767,
+    "diff_files": 622,
+    "mem_pause_ms": 722.08,
+    "mem_dirty_bytes": 102539264,
+    "mem_resume_ms": 54.49,
+    "mem_resume_exec_ms": 83.46,
+    "diff_restore_fresh_ms": 433.19,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 349.23
+   },
+   {
+    "create_ms": 47.08,
+    "diff_ckpt_ms": 499.82,
+    "diff_bytes": 3734577,
+    "diff_files": 622,
+    "mem_pause_ms": 753.02,
+    "mem_dirty_bytes": 102178816,
+    "mem_resume_ms": 66.45,
+    "mem_resume_exec_ms": 101.92,
+    "diff_restore_fresh_ms": 440.41,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 367.97
+   },
+   {
+    "create_ms": 63.1,
+    "diff_ckpt_ms": 492.07,
+    "diff_bytes": 3734135,
+    "diff_files": 622,
+    "mem_pause_ms": 733.83,
+    "mem_dirty_bytes": 102670336,
+    "mem_resume_ms": 72.42,
+    "mem_resume_exec_ms": 101.63,
+    "diff_restore_fresh_ms": 453.79,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 378.17
+   },
+   {
+    "create_ms": 82.57,
+    "diff_ckpt_ms": 480.21,
+    "diff_bytes": 3734883,
+    "diff_files": 622,
+    "mem_pause_ms": 758.29,
+    "mem_dirty_bytes": 109666304,
+    "mem_resume_ms": 89.99,
+    "mem_resume_exec_ms": 111.82,
+    "diff_restore_fresh_ms": 433.26,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 338.04
+   },
+   {
+    "create_ms": 50.22,
+    "diff_ckpt_ms": 485.34,
+    "diff_bytes": 3734109,
+    "diff_files": 622,
+    "mem_pause_ms": 712.63,
+    "mem_dirty_bytes": 109461504,
+    "mem_resume_ms": 87.75,
+    "mem_resume_exec_ms": 113.94,
+    "diff_restore_fresh_ms": 433.74,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 339.3
+   },
+   {
+    "create_ms": 33.48,
+    "diff_ckpt_ms": 477.76,
+    "diff_bytes": 3734202,
+    "diff_files": 622,
+    "mem_pause_ms": 687.28,
+    "mem_dirty_bytes": 109617152,
+    "mem_resume_ms": 68.48,
+    "mem_resume_exec_ms": 98.04,
+    "diff_restore_fresh_ms": 416.58,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 329.38
+   },
+   {
+    "create_ms": 43.75,
+    "diff_ckpt_ms": 513.44,
+    "diff_bytes": 3734868,
+    "diff_files": 622,
+    "mem_pause_ms": 632.71,
+    "mem_dirty_bytes": 102289408,
+    "mem_resume_ms": 58.57,
+    "mem_resume_exec_ms": 90.51,
+    "diff_restore_fresh_ms": 446.18,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 351.12
+   },
+   {
+    "create_ms": 49.44,
+    "diff_ckpt_ms": 486.53,
+    "diff_bytes": 3734075,
+    "diff_files": 622,
+    "mem_pause_ms": 637.97,
+    "mem_dirty_bytes": 102383616,
+    "mem_resume_ms": 77.86,
+    "mem_resume_exec_ms": 104.49,
+    "diff_restore_fresh_ms": 424.06,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 339.5
+   },
+   {
+    "create_ms": 41.2,
+    "diff_ckpt_ms": 475.68,
+    "diff_bytes": 3734166,
+    "diff_files": 622,
+    "mem_pause_ms": 675.73,
+    "mem_dirty_bytes": 100974592,
+    "mem_resume_ms": 70.37,
+    "mem_resume_exec_ms": 100.34,
+    "diff_restore_fresh_ms": 436.14,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 328.22
+   },
+   {
+    "create_ms": 66.97,
+    "diff_ckpt_ms": 499.33,
+    "diff_bytes": 3734612,
+    "diff_files": 622,
+    "mem_pause_ms": 707.86,
+    "mem_dirty_bytes": 103112704,
+    "mem_resume_ms": 96.57,
+    "mem_resume_exec_ms": 119.64,
+    "diff_restore_fresh_ms": 447.75,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 329.55
+   },
+   {
+    "create_ms": 42.05,
+    "diff_ckpt_ms": 485.91,
+    "diff_bytes": 3734965,
+    "diff_files": 622,
+    "mem_pause_ms": 722.11,
+    "mem_dirty_bytes": 109256704,
+    "mem_resume_ms": 91.09,
+    "mem_resume_exec_ms": 113.05,
+    "diff_restore_fresh_ms": 430.63,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 330.41
+   },
+   {
+    "create_ms": 59.02,
+    "diff_ckpt_ms": 482.2,
+    "diff_bytes": 3734160,
+    "diff_files": 622,
+    "mem_pause_ms": 687.94,
+    "mem_dirty_bytes": 109248512,
+    "mem_resume_ms": 89.86,
+    "mem_resume_exec_ms": 115.03,
+    "diff_restore_fresh_ms": 411.11,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 333.04
+   },
+   {
+    "create_ms": 59.88,
+    "diff_ckpt_ms": 494.36,
+    "diff_bytes": 3734147,
+    "diff_files": 622,
+    "mem_pause_ms": 667.46,
+    "mem_dirty_bytes": 104259584,
+    "mem_resume_ms": 56.89,
+    "mem_resume_exec_ms": 88.59,
+    "diff_restore_fresh_ms": 454.88,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 357.3
+   },
+   {
+    "create_ms": 42.06,
+    "diff_ckpt_ms": 494.06,
+    "diff_bytes": 3734862,
+    "diff_files": 622,
+    "mem_pause_ms": 722.11,
+    "mem_dirty_bytes": 104230912,
+    "mem_resume_ms": 89.34,
+    "mem_resume_exec_ms": 116.09,
+    "diff_restore_fresh_ms": 454.45,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 338.26
+   },
+   {
+    "create_ms": 70.03,
+    "diff_ckpt_ms": 475.97,
+    "diff_bytes": 3734541,
+    "diff_files": 622,
+    "mem_pause_ms": 669.9,
+    "mem_dirty_bytes": 102785024,
+    "mem_resume_ms": 66.07,
+    "mem_resume_exec_ms": 103.5,
+    "diff_restore_fresh_ms": 451.05,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 347.47
+   },
+   {
+    "create_ms": 40.79,
+    "diff_ckpt_ms": 485.99,
+    "diff_bytes": 3734270,
+    "diff_files": 622,
+    "mem_pause_ms": 674.34,
+    "mem_dirty_bytes": 109518848,
+    "mem_resume_ms": 96.2,
+    "mem_resume_exec_ms": 115.42,
+    "diff_restore_fresh_ms": 409.69,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 355.14
+   },
+   {
+    "create_ms": 46.31,
+    "diff_ckpt_ms": 493.63,
+    "diff_bytes": 3734545,
+    "diff_files": 622,
+    "mem_pause_ms": 687.57,
+    "mem_dirty_bytes": 99631104,
+    "mem_resume_ms": 80.93,
+    "mem_resume_exec_ms": 121.83,
+    "diff_restore_fresh_ms": 450.66,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 344.59
+   },
+   {
+    "create_ms": 105.12,
+    "diff_ckpt_ms": 507.88,
+    "diff_bytes": 3734617,
+    "diff_files": 622,
+    "mem_pause_ms": 648.55,
+    "mem_dirty_bytes": 102821888,
+    "mem_resume_ms": 105.9,
+    "mem_resume_exec_ms": 133.39,
+    "diff_restore_fresh_ms": 462.43,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 316.33
+   },
+   {
+    "create_ms": 52.99,
+    "diff_ckpt_ms": 503.35,
+    "diff_bytes": 3734205,
+    "diff_files": 622,
+    "mem_pause_ms": 697.93,
+    "mem_dirty_bytes": 106409984,
+    "mem_resume_ms": 75.53,
+    "mem_resume_exec_ms": 104.52,
+    "diff_restore_fresh_ms": 396.24,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 345.68
+   },
+   {
+    "create_ms": 105.27,
+    "diff_ckpt_ms": 479.91,
+    "diff_bytes": 3734723,
+    "diff_files": 622,
+    "mem_pause_ms": 652.29,
+    "mem_dirty_bytes": 99737600,
+    "mem_resume_ms": 110.27,
+    "mem_resume_exec_ms": 131.69,
+    "diff_restore_fresh_ms": 448.45,
+    "diff_identical": true,
+    "diff_restore_pool_ms": 359.23
+   }
+  ]
+ }
+}

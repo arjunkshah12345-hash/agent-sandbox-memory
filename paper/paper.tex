@@ -1,0 +1,255 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.75in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=1.2em}
+\emergencystretch=2em
+\definecolor{leaf}{HTML}{4f8a1f}
+\definecolor{bud}{HTML}{c9567f}
+\input{numbers}
+
+\title{\textbf{Agent Sandboxes Rarely Need Their Memory}\\[2pt]
+\large Diff-first checkpoints for AI coding agents, measured on 147k real runs}
+\author{Arjun Shah\\ Jasmine (\url{https://tryjasmine.dev})}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Systems that host AI agents keep each agent's sandbox alive, or snapshot its
+memory, between tool calls. We ask how often that memory actually matters.
+A static scan of \pOneRuns{} public agent runs (\pOneCalls{} tool calls) finds that
+at most 0.24\% of steps can leave a process running after they return. Replaying
+\pSixRuns{} runs (\pSixSteps{} steps) inside their real repositories, only
+\pSixLive{} steps (\pSixLivePct\%) did. At \pSixN{} random checkpoints we rebuild the
+sandbox from only the base image, a gzipped diff of changed files (median
+\pSixGzMed) and the shell's working directory and environment, then run the agent's
+next real command in both copies. Normalized outputs are byte-identical
+\pSixSame{} times (\pSixPct\%); every remaining mismatch is attributed to the test
+environment, a correctly flagged live process, or an inconclusive reference.
+Saving takes \pSixCkptMed{} and restoring \pSixApplyMed{} (medians). On a KVM host
+running Firecracker microVMs, a file-diff checkpoint is 4.5--1,500$\times$
+smaller than the dirty memory a diff snapshot must store, and restoring a typical
+checkpoint into a pre-warmed sandbox matches resuming the snapshot (55 vs.\ 65\,ms
+median), though large checkpoints restore 200--230\,ms slower. We argue that agent
+sandboxes should checkpoint as file diffs by default and fall back to memory
+snapshots only for the rare step that leaves something running.
+\end{abstract}
+
+\section{Introduction}
+An AI coding agent alternates between model inference, which takes seconds, and
+tool calls in a sandbox, which usually take milliseconds to seconds. Between calls
+the sandbox is idle. Today's platforms keep that sandbox resident, or save it as a
+VM memory snapshot so it can be resumed later, forked for tree search, or rolled
+back. A line of recent systems makes those memory snapshots cheaper:
+checkpointing in milliseconds with CRIU and a delta filesystem
+(DeltaBox~\cite{deltabox}), hiding checkpoint latency behind model inference
+(Crab~\cite{crab}), compressing idle sandbox memory against a shared template
+(AgentZip~\cite{agentzip}), multiplexing sandboxes (TideSand~\cite{tidesand}),
+or preparing sandboxes speculatively during decoding (SpecBox~\cite{specbox}).
+
+We ask a prior question: \emph{between tool calls, does the sandbox hold anything in
+memory that the agent will need?} If a step leaves no process running, everything
+the next step can observe lives in the filesystem and in the shell's working
+directory and environment. That state can be captured as a small file diff and
+replayed onto \emph{any} sandbox booted from the same base image. Memory then stops
+being the unit of state, and an idle agent costs storage for a few kilobytes
+instead of RAM or a memory snapshot.
+
+\paragraph{Contributions.}
+\begin{itemize}
+\item A trace study of \pOneRuns{} OpenHands and SWE-agent runs bounding how often
+a step can leave live state behind (\S\ref{sec:p1}).
+\item A replay study measuring how much each step writes and whether a sandbox
+rebuilt from a file diff reproduces the agent's next command, at \pSixN{}
+checkpoints across \pSixRuns{} runs (\S\ref{sec:fid}).
+\item A same-host comparison against Firecracker diff snapshots in
+Jasmine~\cite{jasmine}, an open-source microVM sandbox, covering state size and
+save and restore latency (\S\ref{sec:kvm}).
+\item A design, diff-first checkpoints with a memory fallback, and its
+limitations (\S\ref{sec:design}, \S\ref{sec:limits}).
+\end{itemize}
+All code and raw results are public~\cite{artifact}.
+
+\section{Related work}
+\textbf{Agent sandbox checkpointing.} DeltaBox~\cite{deltabox} builds a Firecracker
+sandbox with a delta filesystem and a CRIU extension and reports
+millisecond-scale checkpoint and rollback. Crab~\cite{crab} infers
+recovery-relevant state from OS-visible effects at turn boundaries, overlaps
+checkpoints with model inference, and reports that up to 87\% of turns need no
+checkpoint at all. Our replay agrees with that observation (80\% of steps change no
+files) and pushes it further: even when a step does change state, it is almost
+always file state that can be moved to a different sandbox.
+\textbf{Idle sandbox memory.} AgentZip~\cite{agentzip} compresses sandbox memory
+against templates and siblings; Tide~\cite{tide} reclaims phased memory in agent
+microVMs; TideSand~\cite{tidesand} multiplexes agent sandboxes.
+\textbf{Scheduling and infrastructure.} SpecBox~\cite{specbox} prepares sandboxes
+speculatively; DSec~\cite{dsec} describes a production sandbox platform for agentic
+training that reclaims idle resources.
+These systems keep the memory image as the unit of state, or treat memory as the
+thing to shrink. We measure how rarely the memory image is needed.
+
+\section{Method}
+\paragraph{Data.} We use two public trajectory sets:
+\texttt{nebius/SWE-rebench-openhands-trajectories} (67,074 OpenHands runs on
+SWE-rebench~\cite{swerebench} tasks, 4.32M tool calls) and
+\texttt{nebius/SWE-agent-trajectories} (80,036 runs, 2.11M calls).
+
+\paragraph{p1: static scan.} Every tool call is scanned for constructs that can
+outlive the step: background \texttt{\&}, daemons and servers, commands still
+running at the agent's timeout, input typed into a running process, and
+interpreter cells. This is an upper bound on live state.
+
+\paragraph{p2--p6: replay.} We check out each run's repository at its SWE-rebench
+base commit with its virtualenv installed, which stands in for a pooled base
+image, and replay the agent's tool calls in a persistent bash shell. At four
+random bash steps per run we take a checkpoint: a gzip tarball of every file under
+the workspace and virtualenv that differs from the base image, a gzipped map of
+changed directory mtimes, the list of deleted paths, and the shell's \texttt{cwd} and
+environment. We restore it into a fresh copy of the base image, run the agent's
+\emph{next real command} in both the original and the restored sandbox, and compare
+outputs after normalizing timings, addresses, temporary paths, PIDs and hashes.
+We also list live descendants of the agent's shell at each checkpoint. p4 is the
+first run at full scale; p5 fixes two capture bugs p4 exposed; p6 fixes a third.
+Runs execute on Kaggle CPU containers without KVM.
+
+\paragraph{p7: same-host comparison.} On a GitHub Actions runner with
+\texttt{/dev/kvm}, we run Jasmine~\cite{jasmine}, which restores Firecracker microVMs
+from snapshots and pauses them with Firecracker \emph{Diff} snapshots of dirty pages
+merged onto a reflink copy of the base memory. For each workload one sandbox runs an
+agent-like step and is then checkpointed both ways (\S\ref{sec:kvm}).
+
+\section{How often is memory needed?}\label{sec:p1}
+\begin{table}[t]\centering\footnotesize
+\begin{tabular}{lrr}\toprule
+ & OpenHands & SWE-agent\\\midrule
+Steps that may leave a process & 0.24\% & 0.05\%\\
+Runs that never do & 91.8\% & 99.8\%\\
+Steps that change shell state & 49\% & 1\%\\\bottomrule
+\end{tabular}
+\caption{p1 static scan, an upper bound on live state.}\label{tab:p1}
+\end{table}
+Table~\ref{tab:p1} shows that at most one step in 400 can leave a process behind.
+Most flagged steps are a test still running when the step timed out, which the agent
+usually interrupts on its next step; the rest are short \texttt{curl~\dots~\&} calls
+and the occasional \texttt{service postgresql start}. Shell-state changes
+(\texttt{cd}, \texttt{export}, \texttt{source}) are common but tiny and are captured
+directly. In replay, \pSixLive{} of \pSixSteps{} steps (\pSixLivePct\%) actually left
+a live process, within the static bound.
+
+\section{Does a file diff reproduce the sandbox?}\label{sec:fid}
+\paragraph{Write volume (p2).} Over 483 replayed steps, 79.7\% change no files; bytes
+written per step are 5.7\,KB at p90 and 342\,KB at p99, and the largest writes are
+mostly regenerable \texttt{\_\_pycache\_\_} files.
+
+\begin{figure}[t]\centering
+\begin{tikzpicture}
+\begin{semilogxaxis}[width=\columnwidth,height=4.6cm,xlabel={checkpoint size (KB, gzip)},
+ ylabel={fraction of checkpoints},ymin=0,ymax=1,grid=major,grid style={gray!20},
+ tick label style={font=\scriptsize},label style={font=\small}]
+\addplot[leaf,very thick,const plot] table[x=kb,y=frac]{data/p6_cdf.dat};
+\end{semilogxaxis}\end{tikzpicture}
+\caption{CDF of checkpoint size over \pSixN{} random checkpoints (p6). The step at 0.1\,KB is checkpoints where no file had changed (an empty archive).}\label{fig:cdf}
+\end{figure}
+
+\begin{table}[t]\centering\footnotesize
+\begin{tabular}{lrrrr}\toprule
+p6 & p50 & p90 & p99 & max\\\midrule
+Checkpoint (gzip) & \pSixGzMed & \pSixGzNinety & \pSixGzNinetyNine & \pSixGzMax\\
+Files & \pSixFilesMed & \pSixFilesNinety & \pSixFilesNinetyNine & \\
+Save & \pSixCkptMed & \pSixCkptNinety & \pSixCkptNinetyNine & \pSixCkptMax\\
+Restore & \pSixApplyMed & \pSixApplyNinety & \pSixApplyNinetyNine & \pSixApplyMax\\\bottomrule
+\end{tabular}
+\caption{Checkpoint size and cost across \pSixRuns{} runs.}\label{tab:ckpt}
+\end{table}
+
+\paragraph{Size and cost.} Figure~\ref{fig:cdf} and Table~\ref{tab:ckpt} show that the
+median checkpoint is \pSixGzMed{} and 90\% are under \pSixGzNinety. The tail comes from
+agents that \texttt{pip install} large packages; deduplicating package files across
+sandboxes would remove most of it.
+
+\paragraph{Fidelity.} Table~\ref{tab:fid} tracks fidelity across iterations. p4
+(\pFourSame/\pFourN) exposed two capture bugs: empty directories were not saved, and
+git's index stat cache went stale after restore so \texttt{git status} reported
+phantom changes. p5 records directories and refreshes the index
+(\pFiveSame/\pFiveN). p5 exposed a third: directory mtimes were not preserved, which
+\texttt{ls -la} shows. p6 records and restores them. Recording directory times raises the median save from \pFiveCkptMed{} (p5) to \pSixCkptMed{}, because the prototype now stats every directory; change tracking in the filesystem would avoid the walk (\S\ref{sec:design}).
+
+\begin{table}[t]\centering\footnotesize
+\begin{tabular}{lrr}\toprule
+Iteration & identical & \\\midrule
+p4 & \pFourSame/\pFourN & \pFourPct\%\\
+p5 (+dirs, git index) & \pFiveSame/\pFiveN & \pFivePct\%\\
+p6 (+dir mtimes) & \pSixSame/\pSixN & \pSixPct\%\\\bottomrule
+\end{tabular}
+\caption{Next-command output identical after restore.}\label{tab:fid}
+\end{table}
+
+\input{data/p6_mismatch}
+
+\section{Same-host comparison with memory snapshots}\label{sec:kvm}
+\input{data/p7_text}
+
+\section{Design: diff-first checkpoints}\label{sec:design}
+\begin{enumerate}
+\item \textbf{Pool.} Keep warm sandboxes restored from a small set of base images
+(repository plus dependencies).
+\item \textbf{After each tool call.} If the agent's shell has no live descendants,
+the checkpoint is the changed-file diff against the base image plus \texttt{cwd} and
+environment; release the sandbox to the pool. Otherwise keep it resident or take a
+memory snapshot as today.
+\item \textbf{On the next tool call.} Take any warm sandbox with the right base
+image, apply the diff, restore \texttt{cwd} and environment, and run.
+\end{enumerate}
+The consequences: an idle agent costs its diff in storage, not RAM; migrating a
+sandbox means copying kilobytes; forking for tree search or RL rollouts copies a
+diff; and pool size is set by \emph{active} tool calls, not open sessions.
+Change tracking need not walk the filesystem as our prototype does: an overlay
+upper directory or a reflinked disk with block-level change tracking gives the diff
+directly.
+
+\section{Limitations}\label{sec:limits}
+\begin{itemize}
+\item \textbf{Workloads.} Two agents (OpenHands, SWE-agent) on Python repositories.
+Agents that keep a REPL or Jupyter kernel alive, browser agents and long-running dev
+servers are the fallback case; their frequency elsewhere is unmeasured.
+\item \textbf{Horizon.} Each fidelity check covers only the next command. Because the
+diff is cumulative from the base image, it is re-checked at every later checkpoint,
+but longer-horizon divergence is not tested directly.
+\item \textbf{Environment.} Replay ran in containers, not VMs, and both copies shared
+the container's system packages, which causes some mismatches (\S\ref{sec:fid}).
+\item \textbf{Detection.} Live state is detected by listing descendants of the
+agent's shell. Daemons that detach and re-parent to init would be missed; p1's static
+scan covers them.
+\item \textbf{p7 workloads} are synthetic writes sized to the p5 distribution plus one
+real \texttt{pip install}, not replayed trajectories.
+\end{itemize}
+
+\section{Conclusion}
+For AI coding agents, the sandbox between tool calls is almost always just files and
+a shell's directory and environment. Checkpointing that state as a file diff is small,
+fast and faithful, and it frees sandboxes from the host they started on. Memory
+snapshots remain necessary, but as the exception rather than the rule.
+
+\begin{thebibliography}{99}\small
+\bibitem{deltabox} Y.~Dong et al. DeltaBox: Scaling stateful AI agents with millisecond-level sandbox checkpoint/rollback. arXiv:2605.22781, 2026.
+\bibitem{crab} Wu et al. Crab: A semantics-aware checkpoint/restore runtime for agent sandboxes. arXiv:2604.28138, 2026.
+\bibitem{agentzip} M.~Li et al. AgentZip: memory compression for AI agent sandboxes. arXiv:2609.11294, 2026.
+\bibitem{tidesand} TideSand: Performance-accurate sandbox multiplexing for LLM agents. arXiv:2611.31118, 2026.
+\bibitem{tide} Tide: Reclaiming phased memory in agent microVMs. arXiv:2609.40082, 2026.
+\bibitem{specbox} Y.~Zhang, R.~Yang et al. SpecBox: Speculative sandbox scheduling for efficient LLM agent serving. arXiv:2607.23933, 2026.
+\bibitem{dsec} DeepSeek Elastic Compute (DSec): A sandbox infrastructure for effective agentic training at scale. arXiv:2609.22978, 2026.
+\bibitem{swerebench} I.~Badertdinov et al. SWE-rebench: An automated pipeline for task collection and decontaminated evaluation of software engineering agents. arXiv:2505.20411, 2025.
+\bibitem{jasmine} Jasmine: open-source Firecracker sandboxes for AI agents. \url{https://github.com/arjunkshah12345-hash/jasmine-sandbox}
+\bibitem{artifact} Code and data for this paper. \url{https://github.com/arjunkshah12345-hash/agent-sandbox-memory}
+\end{thebibliography}
+\end{document}

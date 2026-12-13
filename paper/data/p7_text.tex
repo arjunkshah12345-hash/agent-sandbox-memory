@@ -1,0 +1,52 @@
+We ran Jasmine on a GitHub Actions \texttt{ubuntu-24.04} runner (AMD EPYC 9V74, 4
+vCPU, 16\,GB, \texttt{/dev/kvm}) with a \texttt{python:3.12-slim} template. Each trial
+creates a sandbox, runs one agent-like step, then checkpoints the same state both ways.
+The \emph{memory path} is Jasmine's pause, a Firecracker Diff snapshot of dirty pages
+merged onto a reflink of the base memory, followed by resume and a first
+\texttt{exec}. The \emph{diff path} tars every file newer than a marker inside the guest
+and copies it to the host; restore writes the tarball into either a freshly created
+sandbox or a pre-warmed one, extracts it and runs a first \texttt{exec}. Three workloads
+write random (incompressible) files sized to the p5 p50, p90 and p99 checkpoints; the
+fourth is a real \texttt{pip install requests}. Table~\ref{tab:p7} reports medians of
+\pSevenTrials{} trials each.
+
+\begin{table*}[t]\centering\footnotesize\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lrrrrrrrr}\toprule
+ & \multicolumn{2}{c}{state stored} & \multicolumn{2}{c}{save (ms)} & \multicolumn{3}{c}{restore to first exec (ms)} & \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-8}
+Workload & dirty memory & file diff & pause & diff & resume & diff, fresh VM & diff, warm VM & files identical\\\midrule
+\pSevenRows
+\bottomrule
+\end{tabular}
+\caption{p7: Firecracker memory snapshots (Jasmine pause/resume) against file-diff
+checkpoints for the same sandbox state on the same host. Medians of \pSevenTrials{}
+trials. Creating a sandbox from the template takes \pSevenCreate\,ms (median).}\label{tab:p7}
+\end{table*}
+
+\paragraph{State size.} The file diff is 4.5$\times$ to 1,500$\times$ smaller than the
+dirty memory a diff snapshot must store (17\,MB against 11\,KB at the p50 workload),
+and the memory path also keeps the changed disk blocks on top. Most dirty memory is
+page cache and allocator state the next step does not need.
+
+\paragraph{Restore latency.} For the median and p90 checkpoint, restoring into a warm
+sandbox takes 55--76\,ms against 65--66\,ms to resume the snapshot: roughly parity. For
+the 12\,MB and \texttt{pip install} workloads the diff path is 200--230\,ms slower,
+because the tarball crosses the host--guest file API and is extracted by \texttt{tar}.
+Restoring into a freshly created sandbox adds the create time.
+
+\paragraph{Save latency.} Our prototype's diff save (301--698\,ms) is slower than
+pause (234--688\,ms). Almost all of it is the prototype walking the entire guest
+filesystem with \texttt{find}: the p50 and p90 saves differ by only 13\,ms despite
+20$\times$ more data, which puts the walk at roughly 290\,ms. A production system
+would read the diff directly from an overlay upper directory or block-level change
+tracking, removing the walk; we have not measured that.
+
+\paragraph{Fidelity.} All 80 diff restores reproduced every changed file byte for byte
+(SHA-256).
+
+\paragraph{Takeaway.} On the same host, file diffs win decisively on state size, which
+is what sets the cost of idle agents, migration and forking, and are at parity on
+restore latency for typical checkpoints. Large checkpoints and our walk-based save are
+slower than Firecracker's highly optimized snapshot path. That supports diff-first
+checkpoints as the default for storage and portability, with memory snapshots kept for
+live processes and large, latency-sensitive restores.

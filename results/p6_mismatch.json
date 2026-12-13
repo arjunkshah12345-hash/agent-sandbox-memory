@@ -1,0 +1,6 @@
+[
+ {"n": 2, "title": "Shared system packages", "text": "Both copies ran in one container and shared its system <span class=\"mono\">dist-packages</span>, so a <span class=\"mono\">pip install</span> in one copy changed what the other saw. Separate VMs would not share this."},
+ {"n": 2, "title": "Bytecode-cache warnings", "text": "Python printed a one-time <span class=\"mono\">SyntaxWarning</span> while compiling a system library in whichever copy ran without the shared .pyc cache. The difference is on stderr only."},
+ {"n": 1, "title": "Live process, correctly flagged", "text": "A backgrounded <span class=\"mono\">apt-get install</span> was still writing to the terminal. The detector marked the checkpoint live, so the design takes the memory-snapshot fallback here. It is the only flagged checkpoint out of 1,200."},
+ {"n": 1, "title": "Inconclusive", "text": "The reference copy's captured output was stale (the previous command's error), so there was nothing valid to compare against."}
+]
