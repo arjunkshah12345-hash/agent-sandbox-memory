@@ -174,7 +174,12 @@ def snap_writes(paths):
     return out
 
 def run_bash(cmd, cwd, env, timeout):
-    """Run one agent bash command with persistent cwd/env semantics, traced. -> dict"""
+    """Run one agent bash command with persistent cwd/env semantics, traced. -> dict
+
+    Kaggle CPU containers allow strace of child processes (verified on agentvm-e3s:
+    strace 6.8, nonempty read sets). If the trace file is empty after a finished
+    run we treat the call as uncacheable (ptrace failure / empty observation).
+    """
     os.makedirs("/var/jstate", exist_ok=True)
     for f in ("cwd", "env"):
         try: os.remove(f"/var/jstate/{f}")
@@ -182,6 +187,8 @@ def run_bash(cmd, cwd, env, timeout):
     script = "trap 'pwd > /var/jstate/cwd; env -0 > /var/jstate/env' EXIT\n" + cmd + "\n"
     open("/var/jstate/cmd.sh", "w").write(script)
     tr = "/var/st/trace"; os.makedirs("/var/st", exist_ok=True)
+    try: os.remove(tr)
+    except FileNotFoundError: pass
     t = time.time(); finished = True
     pr = sp.Popen(["strace", "-f", "-qq", "-s", "4096", "-e", "trace=" + SYSCALLS, "-o", tr, "bash", "--norc", "/var/jstate/cmd.sh"],
                   cwd=cwd if os.path.isdir(cwd) else WS, env=env, stdin=sp.DEVNULL, stdout=sp.PIPE, stderr=sp.STDOUT, start_new_session=True)
@@ -199,7 +206,13 @@ def run_bash(cmd, cwd, env, timeout):
         for k in ("SHLVL", "_", "OLDPWD", "PWD"): nenv.pop(k, None)
     except Exception: ncwd, nenv = cwd, env
     reads, writes, net = parse_trace(tr, cwd)
-    return dict(out=out or b"", finished=finished, secs=dt, cwd=ncwd, env=nenv, reads=reads, writes=writes, net=net)
+    # Empty trace after a finished bash ⇒ strace did not observe (uncacheable).
+    try: tr_empty = (not os.path.exists(tr)) or os.path.getsize(tr) == 0
+    except Exception: tr_empty = True
+    traced = not tr_empty
+    if finished and not traced:
+        net = True  # force uncacheable; same gate as network
+    return dict(out=out or b"", finished=finished, secs=dt, cwd=ncwd, env=nenv, reads=reads, writes=writes, net=net, traced=traced)
 
 def run_editor(a):
     """str_replace_editor with exact read/write sets. -> dict"""
@@ -326,8 +339,14 @@ for repo, tasks in plan:
                     res = run_editor(a)
                 on, ox = H(norm(res["out"])), H(res["out"])
                 wsnap = snap_writes(res["writes"])
-                cacheable = res["finished"] and not res["net"]
-                rec = dict(ci=ci, tool=name, ro=bool(ro), secs=round(res["secs"], 3), nread=len(res["reads"]), nwrite=len(res["writes"]),
+                # Bash with zero observed reads after a finished run is almost always a bad trace.
+                traced_ok = True if name != "execute_bash" else (res.get("traced", True) and (len(res["reads"]) > 0 or not res["finished"]))
+                cacheable = res["finished"] and not res["net"] and traced_ok
+                if name == "execute_bash":
+                    cmd_txt = (a.get("command") or "")[:200]
+                else:
+                    cmd_txt = ("editor:" + str(a.get("command")) + " " + str(a.get("path") or ""))[:200]
+                rec = dict(ci=ci, tool=name, cmd=cmd_txt, ro=bool(ro), secs=round(res["secs"], 3), nread=len(res["reads"]), nwrite=len(res["writes"]),
                            net=res["net"], fin=res["finished"], cacheable=cacheable, t_val=round(t_val, 4), n_valid=n_valid)
                 if hit_obs is not None:
                     rec["obs"] = dict(scope="run" if (hit_obs["task"], hit_obs["run"]) == (iid, ri) else ("task" if hit_obs["task"] == iid else "repo"),
@@ -338,12 +357,18 @@ for repo, tasks in plan:
                 # ---- insert ----
                 if cacheable:
                     rs = sorted(res["reads"].items())
+                    writes = res["writes"]
+                    def under_write(pth):
+                        if pth in writes: return True
+                        # post-exec dir hashes are wrong if this call wrote inside the dir
+                        return any(w == pth or w.startswith(pth.rstrip("/") + "/") for w in writes)
+                    # re-observe is wrong for paths this call wrote; drop those and parent dirs of writes
+                    kept = [(pth, k) for pth, k in rs if not under_write(pth)]
                     entry = dict(task=iid, run=ri, on=on, ox=ox, w=wsnap, secs=res["secs"],
-                                 reads=[(pth, k, observe(pth, k, False)) for pth, k in rs])
-                    # read values must be those *before* execution: re-observe is wrong for paths this call wrote
-                    entry["reads"] = [(pth, k, v) for (pth, k, v) in entry["reads"] if pth not in res["writes"]]
+                                 reads=[(pth, k, observe(pth, k, False)) for pth, k in kept])
                     entry["reads_strict"] = [(pth, k, observe(pth, k, True)) for pth, k, _ in entry["reads"]]
-                    entry["unsafe_rw"] = any(pth in res["writes"] for pth, _ in rs)
+                    # refuse to cache if a read path was also written (self-dependent) or bash had no deps left
+                    entry["unsafe_rw"] = any(pth in writes for pth, _ in rs) or (name == "execute_bash" and not entry["reads"])
                     if not entry["unsafe_rw"]: OBS[lk].append(entry)
                     HIST.setdefault(("A",) + hk_all, (on, ox)); HIST.setdefault(("R",) + hk_ro, (on, ox))
                 hist_all = hk_all

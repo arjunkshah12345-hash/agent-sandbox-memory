@@ -1,0 +1,154 @@
+{
+  "baselines": {
+    "history_all": {
+      "calls": 231,
+      "ci95": [
+        0.007194,
+        0.043478
+      ],
+      "correct_exact": 1.0,
+      "correct_norm": 1.0,
+      "hit_rate": 0.021645021645021644,
+      "hits": 5,
+      "label": "history_all"
+    },
+    "history_ro": {
+      "calls": 231,
+      "ci95": [
+        0.043165,
+        0.043478
+      ],
+      "correct_exact": 1.0,
+      "correct_norm": 1.0,
+      "hit_rate": 0.04329004329004329,
+      "hits": 10,
+      "label": "history_ro"
+    }
+  },
+  "by_call_type": {
+    "bash_other": {
+      "calls": 80,
+      "hist_correct_norm": 1.0,
+      "hist_hit_rate": 0.025,
+      "hist_ro_correct_norm": 1.0,
+      "hist_ro_hit_rate": 0.0375,
+      "obs_correct_norm": 1.0,
+      "obs_hit_rate": 0.2125,
+      "seconds_hit_rate": 0.2253987360818538
+    },
+    "bash_ro": {
+      "calls": 44,
+      "hist_correct_norm": 0.0,
+      "hist_hit_rate": 0.0,
+      "hist_ro_correct_norm": 0.0,
+      "hist_ro_hit_rate": 0.0,
+      "obs_correct_norm": 1.0,
+      "obs_hit_rate": 0.045454545454545456,
+      "seconds_hit_rate": 0.028568277079197003
+    },
+    "editor_edit": {
+      "calls": 31,
+      "hist_correct_norm": 0.0,
+      "hist_hit_rate": 0.0,
+      "hist_ro_correct_norm": 0.0,
+      "hist_ro_hit_rate": 0.0,
+      "obs_correct_norm": 0.0,
+      "obs_hit_rate": 0.0,
+      "seconds_hit_rate": 0.0
+    },
+    "editor_view": {
+      "calls": 76,
+      "hist_correct_norm": 1.0,
+      "hist_hit_rate": 0.039473684210526314,
+      "hist_ro_correct_norm": 1.0,
+      "hist_ro_hit_rate": 0.09210526315789473,
+      "obs_correct_norm": 1.0,
+      "obs_hit_rate": 0.25,
+      "seconds_hit_rate": 0.07692307692307691
+    }
+  },
+  "by_scope": {
+    "all": {
+      "calls": 231,
+      "ci95": [
+        0.129496,
+        0.217391
+      ],
+      "correct_exact": 1.0,
+      "correct_norm": 1.0,
+      "correct_strict_mtime": 1.0,
+      "correct_writes": 1.0,
+      "hit_rate": 0.1645021645021645,
+      "hits": 38
+    },
+    "repo": {
+      "calls": 231,
+      "ci95": [
+        0.0,
+        0.01087
+      ],
+      "correct_exact": 1.0,
+      "correct_norm": 1.0,
+      "correct_strict_mtime": 1.0,
+      "correct_writes": 1.0,
+      "hit_rate": 0.004329004329004329,
+      "hits": 1
+    },
+    "run": {
+      "calls": 231,
+      "ci95": [
+        0.054348,
+        0.057554
+      ],
+      "correct_exact": 1.0,
+      "correct_norm": 1.0,
+      "correct_strict_mtime": 1.0,
+      "correct_writes": 1.0,
+      "hit_rate": 0.05627705627705628,
+      "hits": 13
+    },
+    "task": {
+      "calls": 231,
+      "ci95": [
+        0.071942,
+        0.152174
+      ],
+      "correct_exact": 1.0,
+      "correct_norm": 1.0,
+      "correct_strict_mtime": 1.0,
+      "correct_writes": 1.0,
+      "hit_rate": 0.1038961038961039,
+      "hits": 24
+    }
+  },
+  "falsification": {
+    "correctness_ok": true,
+    "history_correct_norm": 1.0,
+    "history_hit_rate": 0.021645021645021644,
+    "need_ratio_ge_1_5": 1.5,
+    "norm95_ok": true,
+    "obs_correct_norm": 1.0,
+    "obs_hit_rate": 0.1645021645021645,
+    "ratio": 7.6000000000000005,
+    "ratio_ok": true,
+    "reasons": []
+  },
+  "incorrect_obs_hits": [],
+  "lede": "On 1 repositories / 2 tasks / 4 runs (231 cacheable sandbox calls), observational (read-set-validated) memoization hit 16.5% of calls (95% CI 12.9\u201321.7% over tasks) versus 2.2% for TVCache-style history keys (ratio 7.60\u00d7); by scope, same-run 5.6%, same-task 10.4%, cross-task 0.4%. Observational hits were 100.0% correct under the output normalizer (100.0% exact, 100.0% write-effects). Seconds-weighted observational hit rate was 13.2%. Pre-registered falsification: PASS.",
+  "n_cacheable": 231,
+  "n_incorrect_obs": 0,
+  "n_repos": 1,
+  "n_runs": 4,
+  "n_tasks": 2,
+  "ratio_obs_over_history": 7.6000000000000005,
+  "seconds_hit_rate": 0.13160104986876642,
+  "validation_cost": {
+    "max": 0.4316,
+    "mean": 0.012274,
+    "n": 231,
+    "p50": 0.0,
+    "p90": 0.0388,
+    "p99": 0.193
+  },
+  "verdict": "PASS"
+}
