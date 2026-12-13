@@ -1,0 +1,46 @@
+name: kvm (p7: memory snapshot vs file diff, same host)
+on:
+  workflow_dispatch:
+    inputs:
+      trials: { description: "trials per workload", default: "20" }
+
+jobs:
+  p7:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: arjunkshah12345-hash/jasmine-sandbox
+          ref: 6dcc60de9ebb77b42b2e52ad3fa9eac04e0ba499
+          path: jasmine
+      - name: Host info
+        run: nproc; free -h; uname -r; ls -l /dev/kvm; grep -m1 'model name' /proc/cpuinfo
+      - name: Build Jasmine
+        working-directory: jasmine
+        run: |
+          rustup target add x86_64-unknown-linux-musl
+          cargo build -q --release -p jasmine-agent --target x86_64-unknown-linux-musl
+          cargo build -q --release -p jasmined
+      - name: Set up host (Firecracker, kernel, XFS reflink data dir)
+        working-directory: jasmine
+        run: |
+          sudo JASMINE_XFS_IMG=$( [ -d /mnt ] && echo /mnt/jasmine-xfs.img || echo /var/jasmine-xfs.img ) dev/setup-host.sh
+          sudo install -D -m 0755 target/x86_64-unknown-linux-musl/release/jasmine-agent /usr/local/lib/jasmine/jasmine-agent
+          sudo install -m 0755 target/release/jasmined /usr/local/bin/jasmined
+          sudo jasmined build default python:3.12-slim
+      - name: Start daemon
+        run: |
+          sudo bash -c 'NO_COLOR=1 nohup jasmined serve > /tmp/jasmined.log 2>&1 &'
+          for i in $(seq 100); do curl -fs localhost:7171/healthz && break; sleep 0.1; done
+      - name: Run p7
+        run: PYTHONPATH=jasmine/sdk/python python3 kvm/kvm_bench.py --trials "${{ inputs.trials || '20' }}" --log /tmp/jasmined.log --out p7_kvm.json
+      - name: Daemon log tail
+        if: always()
+        run: sudo tail -50 /tmp/jasmined.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p7
+          path: p7_kvm.json

@@ -1,0 +1,130 @@
+{
+ "openhands": {
+  "traj": 67074,
+  "steps": 4316760,
+  "tools": {
+   "execute_bash": 2197279,
+   "str_replace_editor": 1821337,
+   "think": 180365,
+   "finish": 60749,
+   "task_tracker": 57030
+  },
+  "flags": {
+   "shell_state": 2120432,
+   "still_running": 9361,
+   "is_input": 8711,
+   "interrupt": 7882,
+   "bg_amp": 363,
+   "daemon": 170
+  },
+  "traj_live": 5520,
+  "traj_shellonly": 61550,
+  "traj_clean": 4,
+  "steps_live": 10565,
+  "steps_shell": 2112539,
+  "ipy": 0,
+  "live_frac_p50": 0.0,
+  "live_frac_p90": 0.0,
+  "live_frac_mean": 0.0023163261008543024
+ },
+ "sweagent": {
+  "traj": 80036,
+  "steps": 2114505,
+  "flags": {
+   "shell_state": 22112,
+   "bg_amp": 417,
+   "daemon": 682
+  },
+  "traj_live": 187,
+  "traj_shellonly": 2948,
+  "traj_clean": 76901,
+  "steps_live": 1075,
+  "steps_shell": 22074
+ },
+ "examples": {
+  "oh_still_running": [
+   "cd /workspace/Veinar__envcloak__0.1 && python -c \"import click; help(click.echo)\"",
+   "cd /workspace/adamchainz__apig-wsgi__2.4 && python -m pytest tests/ -v",
+   "cd /workspace/cunla__fakeredis-py__2.18 && python comprehensive_test.py",
+   "pip download --no-binary=:all: --no-deps --dest /tmp pyyaml==6.0.2",
+   "cd /workspace/sqlfluff__sqlfluff__0.13 && python final_cli_test.py",
+   "apt-get install -y texlive-lang-chinese",
+   "cd /workspace/ResearchObject__ro-crate-py__0.5 && python -m pytest test/test_write.py -v",
+   "cd /workspace/pypa__pip__23.0 && python -m pytest --help | head -20",
+   "cd /workspace/conan-io__conan__1.2 && export PYTHONPATH=. && python -c \"\nimport sys\nsys.path.insert(0, '.')\nfrom conans.client.userio import UserIO\nuserio = UserIO()\nuserio.disable_input()\ntry:\n    result = userio.get_pass(allow_in_non_interactive=True)\n    print('SUCCESS: get_pass worked')\nexcept E",
+   "python -c \"from sklearn.base import ClassifierMixin; help(ClassifierMixin); print('Methods:', [m for m in dir(ClassifierMixin) if not m.startswith('_')])\"",
+   "cd /workspace/uncscode__particula__0.0 && python -m pytest particula/util/tests/ -v",
+   "cd /workspace/pre-commit__pre-commit__0.13 && python -m pytest tests/ -v",
+   "cd /workspace/cookiecutter__cookiecutter__1.6 && python show_redundancy.py",
+   "cd /workspace/smok-serwis__coolamqp__0.90 && python -m pytest tests/ -v",
+   "cd /workspace/seung-lab__cloud-volume__3.12 && python -m pytest test/test_cloudvolume.py::test_cloud_access -v"
+  ],
+  "oh_is_input": [
+   "q",
+   "C-c",
+   "q",
+   "C-c",
+   "C-c",
+   "C-c",
+   "q",
+   "C-c",
+   "C-c",
+   "C-c",
+   "cd /workspace/biomass-dev__biomass__0.10 && python debug_parsing.py",
+   "C-c",
+   "C-c",
+   "C-c",
+   "C-c"
+  ],
+  "oh_bg_amp": [
+   "cd /workspace/encode__starlette__0.20 && timeout 15 python original_issue.py &",
+   "sleep 2 && curl http://localhost:8000/ &",
+   "sleep 1 && curl http://localhost:8000/ &",
+   "cd /workspace/dask__distributed__2021.07 && python reproduce_issue.py &",
+   "cd /workspace/tornadoweb__tornado__5.1 && timeout 10 python simple_repro.py &",
+   "cd /workspace/tornadoweb__tornado__5.1 && python test_sync.py > sync_output.log 2>&1 &",
+   "cd /workspace/tornadoweb__tornado__4.5 && python simple_server.py &",
+   "cd /workspace/rorodata__firefly__unknown && firefly --config test_config.yml > server.log 2>&1 &\nSERVER_PID=$!\nsleep 2\necho \"Server PID: $SERVER_PID\"",
+   "cd /workspace/aio-libs__aiosmtpd__1.0 && python3 -m aiosmtpd -n -c sleep.RcptWebhook -l localhost:8026 > server.log 2>&1 &",
+   "cd /workspace/aio-libs__aiosmtpd__1.0 && python3 -m aiosmtpd -n -c fast_handler.FastRcptHandler -l localhost:8026 > server.log 2>&1 &",
+   "cd /workspace/tornadoweb__tornado__6.0 && python reproduce_issue.py server &",
+   "cd /workspace/tornadoweb__tornado__6.0 && python -c \"\nimport tornado.ioloop\nimport tornado.web\n\nclass MainHandler(tornado.web.RequestHandler):\n    def get(self):\n        self.write('Hello, world')\n\n    def options(self):\n        self.set_header('Allow', 'GET, OPTIONS')\n        self.set_header('Allow",
+   "cd /workspace/Algebra8__pyopenapi3__unknown/examples/connexion_example && timeout 15 python app.py > app.log 2>&1 &",
+   "cd /workspace/encode__starlette__0.20 && python debug_issue.py &",
+   "cd /workspace/encode__starlette__0.20 && python final_test.py &"
+  ],
+  "oh_daemon": [
+   "cd ~ && jupyter --paths | head -8",
+   "cd /workspace/jupyter__jupyter_core__4.11 && python -m jupyter --paths",
+   "cd /workspace/jupyter__jupyter_core__4.11 && jupyter --paths",
+   "cd /workspace/jupyter__jupyter_core__4.11 && jupyter --paths --debug | head -20",
+   "jupyter --paths",
+   "cd /workspace/jupyter__jupyter_core__4.11 && jupyter --paths --json | python -m json.tool",
+   "cd /workspace/jupyter__nbclient__0.9 && jupyter-execute test_fixed_version.ipynb",
+   "cd /workspace/jupyter__nbclient__0.9 && jupyter-execute --NbClientApp.log_level=10 test_with_error_handling.ipynb",
+   "cd /workspace/encode__uvicorn__0.11 && python -m uvicorn --help | grep -A1 -B1 \"reload-include\""
+  ],
+  "swea": [
+   "jupyter nbconvert --to script mlmmaskgenerator-bug.ipynb\n",
+   "service postgresql start\n",
+   "service postgresql start\n",
+   "service postgresql start\n",
+   "service postgresql start\n",
+   "pg_ctl start\n",
+   "pg_ctl start\n",
+   "pg_ctl start\n",
+   "python -m http.server 8000\n",
+   "python example/app.py &\n",
+   "streamlink https://tvcatchup.com/watch/bbcone best &\n",
+   "jupyter notebook examples/Plugins.ipynb\n",
+   "python -m http.server 8080\n",
+   "python /cti-pattern-validator/stix2patterns/validator.py &\n",
+   "python test_server.py &\n",
+   "python server.py &\n",
+   "sudo systemctl start snapd\n",
+   "uvicorn app:app --host 0.0.0.0 --port 8000 &\n",
+   "curl https://api.twitch.tv/kraken/search/games?query=This+is+not+a+valid+game+title&live=False\n",
+   "docker run -d -p 2222:22 sshd:latest\n"
+  ]
+ }
+}
