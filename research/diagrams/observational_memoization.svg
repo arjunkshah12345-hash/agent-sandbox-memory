@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 520" role="img" aria-labelledby="title desc">
+  <title id="title">Observational memoization</title>
+  <desc id="desc">Lookup by command, cwd, env; validate recorded read set by content hash; hit returns output and write effects, miss executes under syscall tracing.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#333"/>
+    </marker>
+    <style>
+      .box { fill: #f7f5f0; stroke: #222; stroke-width: 1.4; }
+      .hit { fill: #eef3ea; stroke: #222; stroke-width: 1.4; }
+      .miss { fill: #f3ebe6; stroke: #222; stroke-width: 1.4; }
+      .key { fill: #e8eef6; stroke: #222; stroke-width: 1.4; }
+      .t { font: 600 13px "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif; fill: #111; }
+      .s { font: 11px "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif; fill: #333; }
+      .mono { font: 11px "IBM Plex Mono", "SF Mono", Menlo, monospace; fill: #222; }
+      .cap { font: 12px "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif; fill: #444; }
+      .line { stroke: #333; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <text class="cap" x="24" y="28">H2 · observational (read-set-validated) memoization</text>
+
+  <rect class="box" x="40" y="50" width="160" height="56" rx="4"/>
+  <text class="t" x="120" y="84" text-anchor="middle">Agent</text>
+
+  <rect class="box" x="280" y="50" width="200" height="56" rx="4"/>
+  <text class="t" x="380" y="74" text-anchor="middle">Tool call</text>
+  <text class="mono" x="380" y="92" text-anchor="middle">command · cwd · env</text>
+
+  <line class="line" x1="200" y1="78" x2="280" y2="78"/>
+
+  <rect class="key" x="560" y="40" width="340" height="76" rx="4"/>
+  <text class="t" x="730" y="68" text-anchor="middle">Cache lookup</text>
+  <text class="mono" x="730" y="90" text-anchor="middle">key = (command, cwd, env)</text>
+
+  <line class="line" x1="480" y1="78" x2="560" y2="78"/>
+
+  <rect class="box" x="280" y="170" width="480" height="90" rx="4"/>
+  <text class="t" x="520" y="202" text-anchor="middle">Validate recorded read set against current state</text>
+  <text class="s" x="520" y="224" text-anchor="middle">for each path in the entrys read set: content hash (and dir listing hash) must match</text>
+  <text class="s" x="520" y="242" text-anchor="middle">files read · directories listed · paths probed · binaries executed</text>
+
+  <line class="line" x1="730" y1="116" x2="520" y2="170"/>
+
+  <!-- hit -->
+  <rect class="hit" x="40" y="320" width="400" height="120" rx="4"/>
+  <text class="t" x="240" y="352" text-anchor="middle">Hit</text>
+  <text class="s" x="240" y="376" text-anchor="middle">return recorded stdout/stderr</text>
+  <text class="s" x="240" y="396" text-anchor="middle">apply recorded write effects to the sandbox</text>
+  <text class="s" x="240" y="416" text-anchor="middle">(no re-exec · no VM work for that call)</text>
+
+  <!-- miss -->
+  <rect class="miss" x="500" y="320" width="400" height="160" rx="4"/>
+  <text class="t" x="700" y="352" text-anchor="middle">Miss</text>
+  <text class="s" x="700" y="376" text-anchor="middle">execute in sandbox under syscall tracing</text>
+  <text class="s" x="700" y="396" text-anchor="middle">record read set + write set + output</text>
+  <text class="s" x="700" y="416" text-anchor="middle">store under (command, cwd, env)</text>
+  <text class="s" x="700" y="436" text-anchor="middle">uncacheable if net / timeout / live procs</text>
+  <text class="s" x="700" y="456" text-anchor="middle">see research/registry/H2_observational_memo.md</text>
+
+  <path class="line" d="M 400 260 V 290 H 240 V 320"/>
+  <text class="s" x="260" y="286">all hashes match</text>
+  <path class="line" d="M 640 260 V 290 H 700 V 320"/>
+  <text class="s" x="710" y="286">no entry / mismatch</text>
+</svg>

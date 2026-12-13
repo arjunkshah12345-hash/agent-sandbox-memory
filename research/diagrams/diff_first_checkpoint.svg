@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 420" role="img" aria-labelledby="title desc">
+  <title id="title">Diff-first checkpoint with memory-snapshot fallback</title>
+  <desc id="desc">After each tool call, checkpoint as a file diff unless live processes remain.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#333"/>
+    </marker>
+    <style>
+      .box { fill: #f7f5f0; stroke: #222; stroke-width: 1.4; }
+      .hit { fill: #eef3ea; stroke: #222; stroke-width: 1.4; }
+      .fb { fill: #f3ebe6; stroke: #222; stroke-width: 1.4; }
+      .pool { fill: #e8eef6; stroke: #222; stroke-width: 1.4; }
+      .t { font: 600 13px "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif; fill: #111; }
+      .s { font: 11px "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif; fill: #333; }
+      .cap { font: 12px "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif; fill: #444; }
+      .line { stroke: #333; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+      .dash { stroke: #666; stroke-width: 1.2; stroke-dasharray: 4 3; fill: none; marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <text class="cap" x="24" y="28">Diff-first checkpoints · memory snapshot only as fallback</text>
+
+  <rect class="pool" x="40" y="50" width="200" height="70" rx="4"/>
+  <text class="t" x="140" y="78" text-anchor="middle">Warm pool</text>
+  <text class="s" x="140" y="98" text-anchor="middle">base images (repo + deps)</text>
+
+  <rect class="box" x="320" y="50" width="220" height="70" rx="4"/>
+  <text class="t" x="430" y="78" text-anchor="middle">Agent tool call</text>
+  <text class="s" x="430" y="98" text-anchor="middle">runs in a borrowed sandbox</text>
+
+  <line class="line" x1="240" y1="85" x2="320" y2="85"/>
+
+  <rect class="box" x="320" y="160" width="220" height="70" rx="4"/>
+  <text class="t" x="430" y="186" text-anchor="middle">Live descendants?</text>
+  <text class="s" x="430" y="206" text-anchor="middle">of the agent shell</text>
+
+  <line class="line" x1="430" y1="120" x2="430" y2="160"/>
+
+  <!-- no branch -->
+  <rect class="hit" x="40" y="280" width="280" height="100" rx="4"/>
+  <text class="t" x="180" y="310" text-anchor="middle">No ’ file-diff checkpoint</text>
+  <text class="s" x="180" y="332" text-anchor="middle">gzip(changed files vs base)</text>
+  <text class="s" x="180" y="350" text-anchor="middle">+ cwd + env · release to pool</text>
+  <text class="s" x="180" y="368" text-anchor="middle">e99.76% of steps (p1)</text>
+
+  <!-- yes branch -->
+  <rect class="fb" x="520" y="280" width="320" height="100" rx="4"/>
+  <text class="t" x="680" y="310" text-anchor="middle">Yes ’ memory-snapshot fallback</text>
+  <text class="s" x="680" y="332" text-anchor="middle">keep resident, or Firecracker / CRIU</text>
+  <text class="s" x="680" y="350" text-anchor="middle">as today · rare path</text>
+  <text class="s" x="680" y="368" text-anchor="middle">1 of 1,200 p6 checkpoints flagged</text>
+
+  <path class="line" d="M 320 195 H 180 V 280"/>
+  <text class="s" x="200" y="250">no</text>
+  <path class="line" d="M 540 195 H 680 V 280"/>
+  <text class="s" x="620" y="250">yes</text>
+
+  <!-- resume path -->
+  <rect class="pool" x="40" y="160" width="200" height="70" rx="4"/>
+  <text class="t" x="140" y="186" text-anchor="middle">Next tool call</text>
+  <text class="s" x="140" y="206" text-anchor="middle">any warm sandbox + apply diff</text>
+  <path class="dash" d="M 180 380 V 400 H 900"/>
+  <text class="s" x="300" y="412">resume: take warm sandbox ’ apply diff (ms) ’ restore cwd/env ’ exec</text>
+</svg>

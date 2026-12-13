@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+title: "Agent sandboxes rarely need their memory"
+message: "If you use this work, please cite it as below."
+type: software
+authors:
+  - family-names: Shah
+    given-names: Arjun
+    affiliation: Jasmine
+repository-code: "https://github.com/arjunkshah12345-hash/agent-sandbox-memory"
+url: "https://arjunkshah12345-hash.github.io/agent-sandbox-memory/"
+abstract: >-
+  Between tool calls, an AI coding agent's sandbox almost never holds state
+  that lives only in memory. In 147,110 public agent runs (6.4M tool calls),
+  at most 0.24% of steps could leave a process running. At 1,200 random
+  checkpoints, a sandbox rebuilt from base image plus a gzipped file diff
+  (median 11 KB) plus shell cwd/env reproduced the agent's next command
+  byte-identically after normalization 1,194 times (99.5%).
+keywords:
+  - agent sandboxes
+  - checkpoint restore
+  - filesystem diff
+  - Firecracker
+  - SWE-bench
+license: MIT
+license-url: "https://github.com/arjunkshah12345-hash/agent-sandbox-memory/blob/main/LICENSE"
+preferred-citation:
+  type: article
+  authors:
+    - family-names: Shah
+      given-names: Arjun
+  title: "Agent sandboxes rarely need their memory"
+  year: 2026
+  url: "https://arjunkshah12345-hash.github.io/agent-sandbox-memory/"
