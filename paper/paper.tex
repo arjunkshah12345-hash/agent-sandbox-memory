@@ -53,8 +53,14 @@ diverged. Editor views are \eThreeEditorShare\% of hits. Validation cost
 (\eThreeValSec\,s) approximately cancels claimed savings (\eThreeSavedSec\,s;
 \eThreeSavePerRun\,s/run): on this SWE-style workload, tool execution is not the
 bottleneck. History-keyed memoization was anticipated by TVCache/BunshinRL; an
-E2 pilot hit only $\sim$1\%. We state threats, limitations, and the experiments
-that would make observational reuse a systems win.
+E2 pilot hit only $\sim$1\%. On the full public corpus (Q1:
+\qOneRuns{} runs / \qOneTasks{} tasks), EVAL history-keyed hits are
+\qOneOhEvalHit\% (OpenHands; ${<}10\%$ $\Rightarrow$ H1 rejected) and
+\qOneSwEvalHit\% (SWE-agent; \qOneSwEvalNorm\% correct $\Rightarrow$ rejected
+as unsafe), with normalized output disagreement on \qOneOhDifferNorm\% /
+\qOneSwDifferNorm\% of identical (history, call) keys. We state threats,
+limitations, and the experiments that would make observational reuse a
+systems win.
 \end{abstract}
 
 \section{Introduction}
@@ -89,6 +95,11 @@ applied to \texttt{(command, cwd, env)} with strace-derived read sets. We report
 E3 with fair baselines as primary (task-scope vs.\ history with RO skip) and
 all-scope ratios as secondary; correctness, soundness gaps, trivial-hit share,
 and a \emph{negative economic} finding on this corpus.
+\item \textbf{History-keyed memoization at public scale} (\S\ref{sec:q1}).
+Q1 measures TVCache-style keys on \qOneRuns{} runs / \qOneTasks{} tasks
+(taxonomy, EVAL hit rates, $k$-scaling with CIs). Pre-registered H1 is rejected
+on both frameworks; normalized output disagreement among colliding keys is
+reported as an observation with listed confounds, not a proof.
 \item \textbf{Negative results} (\S\ref{sec:neg}). History-keyed memoization
 (H1) is anticipated by TVCache~\cite{tvcache} and BunshinRL~\cite{bunshin};
 an E2 pilot hits only $\sim$1\% of executions.
@@ -365,7 +376,10 @@ fingerprints are cheaper than full rehash.
 \paragraph{H1 anticipated.}
 Cross-agent history-keyed memoization was pre-registered as H1, then abandoned as a
 mechanism contribution after finding TVCache~\cite{tvcache} and
-BunshinRL~\cite{bunshin}. Remaining value is measurement only.
+BunshinRL~\cite{bunshin}. Remaining value is the Q1 measurement (\S\ref{sec:q1}):
+on EVAL, OpenHands hits \qOneOhEvalHit\% (${<}10\%$ bar) and SWE-agent
+normalized correctness is \qOneSwEvalNorm\% (${<}90\%$ safety bar), so H1 fails
+its own pre-registered criteria on both frameworks.
 
 \paragraph{E2 pilot.}
 A small real-execution pilot with history keys

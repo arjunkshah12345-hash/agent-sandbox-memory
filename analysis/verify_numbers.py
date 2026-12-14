@@ -294,9 +294,125 @@ def derive_e3() -> dict[str, str]:
     return out
 
 
-def derive_q1_flag() -> dict[str, str]:
-    present = (RES / "q1_summary.json").is_file()
-    return {"qOnePresent": "1" if present else "0"}
+def derive_q1() -> dict[str, str]:
+    """Independently re-derive Q1 macros from results/q1_summary.json."""
+    path = RES / "q1_summary.json"
+    if not path.is_file():
+        return {
+            "qOnePresent": "0",
+            "qOneRuns": "?",
+            "qOneTasks": "?",
+            "qOneOhEvalHit": "?",
+            "qOneSwEvalHit": "?",
+            "qOneSwEvalNorm": "?",
+            "qOneOhDifferNorm": "?",
+            "qOneSwDifferNorm": "?",
+        }
+    q1 = json.loads(path.read_text())
+    out: dict[str, str] = {"qOnePresent": "1"}
+    stats = q1.get("stats") or {}
+    memo = q1.get("memo") or {}
+    scaling = q1.get("scaling") or {}
+    tax = q1.get("taxonomy_shares") or {}
+    det = q1.get("determinism") or {}
+
+    oh_s, sw_s = stats.get("openhands") or {}, stats.get("sweagent") or {}
+    oh_t, sw_t = tax.get("openhands") or {}, tax.get("sweagent") or {}
+    oh_runs = int(oh_s.get("runs") or 0)
+    sw_runs = int(sw_s.get("runs") or 0)
+    oh_tasks = int(oh_s.get("n_instances") or 0)
+    sw_tasks = int(sw_s.get("n_instances") or 0)
+    out["qOneRuns"] = f"{oh_runs + sw_runs:,}"
+    out["qOneTasks"] = f"{oh_tasks + sw_tasks:,}"
+    out["qOneOhRuns"] = f"{oh_runs:,}"
+    out["qOneSwRuns"] = f"{sw_runs:,}"
+    out["qOneOhTasks"] = f"{oh_tasks:,}"
+    out["qOneSwTasks"] = f"{sw_tasks:,}"
+    out["qOneOhNeedVm"] = pct(oh_t.get("need_vm_share") or 0, 1)
+    out["qOneSwNeedVm"] = pct(sw_t.get("need_vm_share") or 0, 1)
+    out["qOneOhLight"] = pct((oh_t.get("light") or {}).get("share_of_sandbox") or 0, 1)
+    out["qOneSwLight"] = pct((sw_t.get("light") or {}).get("share_of_sandbox") or 0, 1)
+
+    def cell(split: str, kind: str = "all") -> dict:
+        return ((memo.get(split) or {}).get(kind)) or {}
+
+    def dcell(split: str, kind: str = "all") -> dict:
+        return ((det.get(split) or {}).get(kind)) or cell(split, kind)
+
+    oh_eval, sw_eval = cell("openhands/eval"), cell("sweagent/eval")
+    oh_fr, oh_fw = cell("openhands/eval", "file_r"), cell("openhands/eval", "file_w")
+    sw_fr = cell("sweagent/eval", "file_r")
+    out["qOneOhEvalHit"] = pct(oh_eval.get("hit_rate") or 0, 1)
+    out["qOneOhEvalNorm"] = pct(oh_eval.get("correct_norm") or 0, 1)
+    out["qOneOhEvalExact"] = pct(oh_eval.get("correct_exact") or 0, 1)
+    out["qOneOhEvalHits"] = f"{int(oh_eval.get('hits') or 0):,}"
+    out["qOneOhEvalCalls"] = f"{int(oh_eval.get('calls') or 0):,}"
+    out["qOneSwEvalHit"] = pct(sw_eval.get("hit_rate") or 0, 1)
+    out["qOneSwEvalNorm"] = pct(sw_eval.get("correct_norm") or 0, 1)
+    out["qOneSwEvalExact"] = pct(sw_eval.get("correct_exact") or 0, 1)
+    out["qOneSwEvalHits"] = f"{int(sw_eval.get('hits') or 0):,}"
+    out["qOneSwEvalCalls"] = f"{int(sw_eval.get('calls') or 0):,}"
+    out["qOneOhFileRHit"] = pct(oh_fr.get("hit_rate") or 0, 1)
+    out["qOneOhFileWHit"] = pct(oh_fw.get("hit_rate") or 0, 2)
+    out["qOneSwFileRNorm"] = pct(sw_fr.get("correct_norm") or 0, 1)
+
+    oh_det, sw_det = dcell("openhands/eval"), dcell("sweagent/eval")
+
+    def differ(block: dict, key_diff: str, key_corr: str) -> float:
+        if block.get(key_diff) is not None:
+            return float(block[key_diff])
+        if block.get(key_corr) is not None:
+            return 1.0 - float(block[key_corr])
+        return 0.0
+
+    out["qOneOhDifferNorm"] = pct(differ(oh_det, "differ_norm", "correct_norm"), 1)
+    out["qOneSwDifferNorm"] = pct(differ(sw_det, "differ_norm", "correct_norm"), 1)
+    out["qOneOhDifferExact"] = pct(differ(oh_det, "differ_exact", "correct_exact"), 1)
+    out["qOneSwDifferExact"] = pct(differ(sw_det, "differ_exact", "correct_exact"), 1)
+
+    oh_scale, sw_scale = scaling.get("openhands") or {}, scaling.get("sweagent") or {}
+    out["qOneOhScaleN"] = str(int(oh_scale.get("n_instances") or 0))
+    out["qOneSwScaleN"] = str(int(sw_scale.get("n_instances") or 0))
+    k_names = {2: "Two", 4: "Four", 8: "Eight", 16: "Sixteen", 32: "ThirtyTwo"}
+    for fw_prefix, block in (("Oh", oh_scale), ("Sw", sw_scale)):
+        for k, kn in k_names.items():
+            c = block.get(str(k)) or {}
+            if not c:
+                continue
+            tag = f"qOne{fw_prefix}ScaleK{kn}"
+            out[tag] = pct(c.get("hit_rate") or 0, 1)
+            ci = c.get("ci95") or [None, None]
+            if ci[0] is not None:
+                out[f"{tag}Lo"] = pct(ci[0], 1)
+            if ci[1] is not None:
+                out[f"{tag}Hi"] = pct(ci[1], 1)
+            if c.get("correct_norm") is not None:
+                out[f"{tag}Norm"] = pct(c["correct_norm"], 1)
+
+    oh_hit = float(oh_eval.get("hit_rate") or 0)
+    oh_norm = float(oh_eval.get("correct_norm") or 0)
+    sw_hit = float(sw_eval.get("hit_rate") or 0)
+    sw_norm = float(sw_eval.get("correct_norm") or 0)
+    # Letter-only names (TeX forbids digits in control sequences).
+    out["qOneOhHOne"] = (
+        "rejected (hit under 10 pct on full EVAL)"
+        if oh_hit < 0.10
+        else (
+            "rejected (correct under 90 pct)"
+            if oh_norm < 0.90
+            else "not rejected on EVAL thresholds"
+        )
+    )
+    out["qOneSwHOne"] = (
+        "rejected as unsafe (correct under 90 pct)"
+        if sw_norm < 0.90
+        else (
+            "rejected (hit under 10 pct)"
+            if sw_hit < 0.10
+            else "not rejected on EVAL thresholds"
+        )
+    )
+    return out
 
 
 def expected_headline_extras(derived: dict[str, str]) -> list[tuple[str, str, str]]:
@@ -353,7 +469,7 @@ def main() -> int:
     derived.update(derive_p7())
     derived.update(derive_e2_pilot())
     derived.update(derive_e3())
-    derived.update(derive_q1_flag())
+    derived.update(derive_q1())
 
     # Table-row macros are generated; compare normalized whitespace only when derived.
     skip_body = {

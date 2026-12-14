@@ -1,1 +1,69 @@
-% q1_summary.json not present; section omitted.
+
+\section{Workload characterization (Q1)}\label{sec:q1}
+This section reports the pre-registered H1 \emph{measurement} on
+\qOneRuns{} public trajectories across \qOneTasks{} tasks: history-keyed
+cross-run reuse of sandbox tool calls~\cite{tvcache,bunshin}. We do not claim
+the mechanism as novel (\S\ref{sec:neg}).
+
+\paragraph{Taxonomy.}
+Table~\ref{tab:q1tax}: \qOneOhNeedVm\% / \qOneSwNeedVm\% of calls touch the
+sandbox; of those, \qOneOhLight\% / \qOneSwLight\% are light
+(view/edit/read-only shell). OpenHands file-write hits are only
+\qOneOhFileWHit\% against file-read \qOneOhFileRHit\% on EVAL---edits almost
+never collide at a shared history key.
+
+
+\begin{table}[t]\centering\footnotesize\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Framework & runs & tasks & sandbox & light/sandbox\\\midrule
+OpenHands & \qOneOhRuns & \qOneOhTasks & \qOneOhNeedVm\% & \qOneOhLight\%\\
+SWE-agent & \qOneSwRuns & \qOneSwTasks & \qOneSwNeedVm\% & \qOneSwLight\%\\
+\bottomrule
+\end{tabular}
+\caption{Q1 taxonomy: share of calls that touch the sandbox, and of those, the
+share that are light (editor view/edit or read-only shell).}\label{tab:q1tax}
+\end{table}
+
+\paragraph{EVAL hit rates and pre-registered H1 outcome.}
+On the held-out EVAL split, OpenHands history-keyed hit rate is
+\qOneOhEvalHit\% (\qOneOhEvalHits{}/\qOneOhEvalCalls{} calls) with
+\qOneOhEvalNorm\% normalized / \qOneOhEvalExact\% exact correctness among hits;
+SWE-agent is \qOneSwEvalHit\% (\qOneSwEvalHits{}/\qOneSwEvalCalls{}) with
+\qOneSwEvalNorm\% / \qOneSwEvalExact\%.
+Pre-registration (\texttt{research/registry/H1\_memoization.md}) rejects H1 if
+hit rate ${<}10\%$ at $k{=}8$ or if ${<}90\%$ of hits are normalized-correct.
+\textbf{OpenHands:} full-EVAL hit \qOneOhEvalHit\% ${<}10\%$ $\Rightarrow$
+\qOneOhHOne{} (the $k{=}8$ scaling subset is \qOneOhScaleKEight\% with CI
+[\qOneOhScaleKEightLo, \qOneOhScaleKEightHi] on only \qOneOhScaleN{} tasks and
+straddles 10\%).
+\textbf{SWE-agent:} normalized correctness \qOneSwEvalNorm\% ${<}90\%$
+$\Rightarrow$ \qOneSwHOne{} (file reads alone are \qOneSwFileRNorm\%).
+SWE-agent $k$-scaling rises from \qOneSwScaleKTwo\% at $k{=}2$ to
+\qOneSwScaleKThirtyTwo\% at $k{=}32$ ($n{=}\qOneSwScaleN{}$).
+
+\paragraph{Determinism observation (not a proof).}
+Among EVAL hits, logged outputs for identical (history, call) keys disagree
+after normalization in \qOneOhDifferNorm\% of OpenHands cases and
+\qOneSwDifferNorm\% of SWE-agent cases (\qOneOhDifferExact\% /
+\qOneSwDifferExact\% exact). This is evidence that history-keyed caches
+assuming outputs depend only on state{+}args (as in TVCache) can serve
+incorrect results on real traces. Alternative explanations include: log-based
+keys without live sandbox replay; the documented cwd-token limitation in the
+shipped \texttt{q1.py} (cwd stays empty across \texttt{cd}); environment drift
+between dataset runs; and residual normalizer limits. We present this as an
+observation, not a proof of agent nondeterminism.
+
+
+\begin{figure}[t]\centering
+\begin{tikzpicture}
+\begin{axis}[width=\columnwidth, height=4.4cm, xlabel={rollouts $k$},
+  ylabel={hit rate}, ymin=0, ymax=0.28, xmin=1.5, xmax=40,
+  xmode=log, log basis x=2,
+  xtick={2,4,8,16,32}, xticklabels={2,4,8,16,32},
+  grid=major, grid style={gray!20},
+  tick label style={font=\scriptsize},
+  legend style={font=\scriptsize, at={(0.02,0.98)}, anchor=north west},
+  error bars/y dir=both, error bars/y explicit]
+\addplot[leaf,thick,mark=*,mark size=1.4pt] coordinates {(2,0.0505) -= (0,0.0250) += (0,0.0258) (4,0.0914) -= (0,0.0419) += (0,0.0419) (8,0.1187) -= (0,0.0498) += (0,0.0515) (16,0.1514) -= (0,0.0614) += (0,0.0613) (32,0.1776) -= (0,0.0678) += (0,0.0678)};\addlegendentry{openhands}
+\addplot[ink,thick,mark=*,mark size=1.4pt] coordinates {(2,0.0565) -= (0,0.0023) += (0,0.0025) (4,0.1043) -= (0,0.0043) += (0,0.0037) (8,0.1440) -= (0,0.0047) += (0,0.0048) (16,0.1802) -= (0,0.0059) += (0,0.0058) (32,0.2127) -= (0,0.0067) += (0,0.0074)};\addlegendentry{sweagent}
+\end{axis}\end{tikzpicture}\caption{Q1 history-keyed hit rate vs.\ rollouts $k$ (instances with $\ge 32$ runs; 10 random draws per $k$). Error bars are bootstrap 95\% CIs over instances (OpenHands $n{=}\qOneOhScaleN$; SWE-agent $n{=}\qOneSwScaleN$).}\label{fig:q1scale}\end{figure}

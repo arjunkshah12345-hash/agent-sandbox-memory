@@ -29,12 +29,15 @@ Legend: **C** Confirmed existing knowledge · **I** Incremental engineering impr
 | F7 | Trivial hits dominate counts; seconds mass is skewed | **N** | E3: editor_view = 50.5% of hits; trivial RO share 62.8%; sec-weighted 22.7%; adversarial review | Build-cache folklore (cheap deps) | Taxonomy heuristic | Important for interpreting 24.9% |
 | F8 | Validation cost ≈ tool-time savings on this corpus | **N** (negative result) | From `e3.jsonl`: saved 104.5 s vs validation 104.3 s; ~1.45 s/run | TVCache assumes expensive tools / GPU idle | Workload-specific; full rehash every call | **Important negative:** SWE tool time is not the bottleneck |
 | F9 | Tracer unsound for “guaranteed” correctness | **C** (expected) / documented **N** empirically | 9 incorrect hits; categories in `e3_summary.json`; 2 same-run strict=true wrong | Classical: incomplete dependency tracking | — | Shows observational ≠ sound without complete tracing |
-| F10 | History-keyed memoization anticipated; H1 abandoned | **C** | `research/negative/N1_history_memoization_anticipated.md`; TVCache; BunshinRL | Same | q1 full 147k measurement may still be pending | Mechanism not ours |
+| F10 | History-keyed memoization anticipated; H1 abandoned as mechanism | **C** | `research/negative/N1_history_memoization_anticipated.md`; TVCache arXiv:2602.10986; BunshinRL arXiv:2611.10453; `research/lit/tvcache_bunshin_notes.md` | Same | — | Mechanism not ours; Q1 is measurement only |
 | F11 | E2 history pilot ~1% hit rate | **N** (small pilot) | `results/pilots/e2_pilot_K3.jsonl`: 3 / 255 = 1.2% | TVCache reports higher on other benches | Tiny N; different workload | Consistent with divergent trajectories; not a venue result alone |
 | F12 | Capture bugs (empty dirs, git index, dir mtimes) matter for fidelity | **I** | p4→p5→p6: 98.9% → 99.4% → 99.5% | Engineering | Prototype-specific | Incremental |
-| F13 | Q1 workload characterization / history hit rates at 147k | **C** / pending **N** if file appears | Conditional: `results/q1_summary.json` (absent at assessment time); harness `q1/`, `analysis/q1_report.py` | TVCache / H1 measurement | Not yet in `results/` | Paper/site omit cleanly until present |
+| F13 | Q1: most sandbox calls are light; sandbox share ~94–100% | **N** (scale) / **C** (qualitative) | `results/q1_summary.json` taxonomy: OpenHands 94.4% sandbox / 68.0% light; SWE-agent ~100% / 77.1%; 147,110 runs / 9,897 tasks. `research/analysis/q1_findings.md` | Crab turn-effect taxonomy; agent tool mix folklore | Log classification; SWE regex parsing | Large public taxonomy; not a new systems idea |
+| F14 | Q1: H1 pre-registered falsification on EVAL | **N** (outcome) | OpenHands EVAL hit 9.83% &lt; 10% → **rejected**; SWE-agent correct_norm 85.5% &lt; 90% → **rejected as unsafe** (file_r 80.6%). Pre-reg: `research/registry/H1_memoization.md` | TVCache assumes safe reuse under history keys | Full-EVAL vs k=8 subset; OH k=8 CI straddles 10% (n=5) | Honest pre-registered kill of H1 as deployable memoization on this corpus |
+| F15 | Q1: identical (history, call) keys disagree after normalization | **N** (observation) | EVAL differ_norm 5.1% OpenHands / 14.5% SWE-agent among hits | TVCache assumes output = f(state, args); Bunshin acknowledges nondeterminism without measuring | Log-based keys; cwd-token bug in q1.py; env drift; normalizer limits — **not proof** | Useful caution against naive history caches; do not overclaim |
+| F16 | Q1: k-scaling of history hits | **N** (curve) | SWE-agent 5.7%→21.3% for k=2..32 (n=963); OpenHands k=8 11.9% CI [6.9, 17.0] n=5 | TVCache hit rates on other benches | OH curve fragile (n=5) | Engineering scaling data |
 
-**No row is classified B.** Closest to “surprising” is F8 (negative economics) and F6’s fair 3× (useful, not foundational).
+**No row is classified B.** Closest to “surprising” is F8 (negative economics), F6’s fair 3×, and F14/F15 (H1 fails pre-registered bars; history keys disagree after normalization)—useful, not foundational.
 
 ---
 
@@ -45,6 +48,7 @@ Legend: **C** Confirmed existing knowledge · **I** Incremental engineering impr
 3. **Firecracker same-host size win** (F4): up to ~1,500× smaller than dirty memory; median restore parity on warm pool.
 4. **Fair E3 comparison** (F6): task-scope observational 17.7% vs history_ro 5.8% (3.0×), independently reproduced (`E3_reproduction.md`).
 5. **Negative economic result** (F8): validation ≈ savings; ~1.45 s/run — tool memoization is not a win on this SWE corpus.
+6. **Q1 H1 measurement** (F13–F16): 147k-run taxonomy (mostly light calls); H1 rejected on EVAL for both frameworks; determinism disagreement 5.1%/14.5% among hits (observation with listed confounds).
 
 ---
 
@@ -65,11 +69,11 @@ Legend: **C** Confirmed existing knowledge · **I** Incremental engineering impr
 - Full-horizon (multi-step) fidelity after a single restore.
 - Live-state rates outside Python SWE agents.
 - End-to-end density/cost of diff-rebind session pools vs TideSand/TenonAgent.
-- Q1 147k history-memo characterization (`q1_summary.json` not present at write time).
 - Whether observational reuse helps when fingerprinting is incremental and tools are multi-second.
+- Live sandbox replay of Q1 disagreeing (history, call) keys to separate normalizer/key bugs from true nondeterminism.
 
 ---
 
 ## Bottom line
 
-**No breakthrough.** Ship as an honest measurement paper: confirm filesystem-first state at scale, quantify Firecracker tradeoffs, show observational keys beat fair history baselines on same-task reuse, and report that on SWE-style agents the memoization win is economically null after validation. That package is workshop-credible and, with fair framing, potentially a short systems/measurement contribution—not a new architecture.
+**No breakthrough.** Ship as an honest measurement paper: confirm filesystem-first state at scale, quantify Firecracker tradeoffs, show observational keys beat fair history baselines on same-task reuse, report that on SWE-style agents the memoization win is economically null after validation, and (Q1) show that pre-registered history-keyed memoization fails its own bars on the 147k-run public corpus while colliding keys disagree after normalization at non-trivial rates. That package is workshop-credible and, with fair framing, potentially a short systems/measurement contribution—not a new architecture.

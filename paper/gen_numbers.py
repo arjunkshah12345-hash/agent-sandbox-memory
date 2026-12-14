@@ -438,7 +438,7 @@ if e3:
     )
 
 # ---------------------------------------------------------------------------
-# Optional Q1
+# Optional Q1 (history-keyed memoization measurement on full public corpus)
 # ---------------------------------------------------------------------------
 q1 = load_json("q1_summary.json")
 q1_section_path = os.path.join(DATA, "q1_section.tex")
@@ -446,156 +446,264 @@ if q1 is None:
     with open(q1_section_path, "w") as o:
         o.write("% q1_summary.json not present; section omitted.\n")
     m["qOnePresent"] = "0"
+    # Stubs so abstract macros resolve if the sentence remains while q1 is absent.
+    for k, v in (
+        ("qOneRuns", "?"),
+        ("qOneTasks", "?"),
+        ("qOneOhEvalHit", "?"),
+        ("qOneSwEvalHit", "?"),
+        ("qOneSwEvalNorm", "?"),
+        ("qOneOhDifferNorm", "?"),
+        ("qOneSwDifferNorm", "?"),
+    ):
+        m[k] = v
 else:
     m["qOnePresent"] = "1"
     stats = q1.get("stats") or {}
     memo = q1.get("memo") or {}
     scaling = q1.get("scaling") or {}
-    findings = ""
-    findings_path = os.path.join(HERE, "..", "research", "analysis", "q1_findings.md")
-    if os.path.exists(findings_path):
-        # Prefer structured fields from summary; findings.md is free prose backup
-        pass
+    tax = q1.get("taxonomy_shares") or {}
+    det = q1.get("determinism") or {}
 
-    # Prefer eval split "all"
-    eval_all = None
-    eval_label = None
-    for k, v in memo.items():
-        if str(k).endswith("/eval") and isinstance(v, dict) and "all" in v:
-            eval_all = v["all"]
-            eval_label = k
-            break
-    if eval_all is None:
-        for k, v in memo.items():
-            if isinstance(v, dict) and "all" in v:
-                eval_all = v["all"]
-                eval_label = k
-                break
+    oh_s, sw_s = stats.get("openhands") or {}, stats.get("sweagent") or {}
+    oh_t, sw_t = tax.get("openhands") or {}, tax.get("sweagent") or {}
+    oh_runs = int(oh_s.get("runs") or 0)
+    sw_runs = int(sw_s.get("runs") or 0)
+    oh_tasks = int(oh_s.get("n_instances") or 0)
+    sw_tasks = int(sw_s.get("n_instances") or 0)
+    m["qOneRuns"] = f"{oh_runs + sw_runs:,}"
+    m["qOneTasks"] = f"{oh_tasks + sw_tasks:,}"
+    m["qOneOhRuns"] = f"{oh_runs:,}"
+    m["qOneSwRuns"] = f"{sw_runs:,}"
+    m["qOneOhTasks"] = f"{oh_tasks:,}"
+    m["qOneSwTasks"] = f"{sw_tasks:,}"
+    m["qOneOhNeedVm"] = pct(oh_t.get("need_vm_share") or 0, 1)
+    m["qOneSwNeedVm"] = pct(sw_t.get("need_vm_share") or 0, 1)
+    m["qOneOhLight"] = pct((oh_t.get("light") or {}).get("share_of_sandbox") or 0, 1)
+    m["qOneSwLight"] = pct((sw_t.get("light") or {}).get("share_of_sandbox") or 0, 1)
 
-    hit_txt = ""
-    if eval_all is not None:
-        hr_ = eval_all.get("hit_rate")
-        if hr_ is None and eval_all.get("hits") is not None and eval_all.get("calls"):
-            hr_ = eval_all["hits"] / max(1, eval_all["calls"])
-        m["qOneHit"] = pct(hr_ or 0, 1)
-        m["qOneHits"] = f"{int(eval_all.get('hits', 0)):,}"
-        m["qOneCalls"] = f"{int(eval_all.get('calls', 0)):,}"
-        if eval_all.get("correct_norm") is not None:
-            m["qOneNorm"] = pct(eval_all["correct_norm"], 1)
-        hit_txt = (
-            f"On the held-out eval split ({tex_escape(str(eval_label))}), the overall "
-            f"cross-run history-keyed hit rate is \\qOneHit\\% "
-            f"(\\qOneHits{{}}/\\qOneCalls{{}} calls)"
-        )
-        if "qOneNorm" in m:
-            hit_txt += (
-                f", with \\qOneNorm\\% of hits matching under the output normalizer"
-            )
-        hit_txt += "."
+    def _memo_cell(split: str, kind: str = "all") -> dict:
+        return ((memo.get(split) or {}).get(kind)) or {}
 
-    # Taxonomy dat
-    frameworks = list(stats.keys())
-    cat_keys: list[str] = []
-    for fw in frameworks:
-        for k in (stats[fw].get("categories") or {}):
-            if k not in cat_keys:
-                cat_keys.append(k)
-    if frameworks and cat_keys:
-        with open(os.path.join(DATA, "q1_taxonomy.dat"), "w") as o:
-            o.write("fw " + " ".join(cat_keys) + "\n")
-            for fw in frameworks:
-                cats = stats[fw].get("categories") or {}
-                o.write(fw.replace(" ", "") + " ")
-                o.write(" ".join(str(int(cats.get(c, 0))) for c in cat_keys) + "\n")
+    def _det_cell(split: str, kind: str = "all") -> dict:
+        return ((det.get(split) or {}).get(kind)) or _memo_cell(split, kind)
 
-    # Scaling dat
-    scale_lines = []
-    for fw, block in scaling.items():
-        for key in sorted(block.keys(), key=lambda x: int(x) if str(x).isdigit() else 10**9):
-            if not str(key).isdigit():
+    oh_eval = _memo_cell("openhands/eval")
+    sw_eval = _memo_cell("sweagent/eval")
+    oh_fr = _memo_cell("openhands/eval", "file_r")
+    oh_fw = _memo_cell("openhands/eval", "file_w")
+    sw_fr = _memo_cell("sweagent/eval", "file_r")
+
+    m["qOneOhEvalHit"] = pct(oh_eval.get("hit_rate") or 0, 1)
+    m["qOneOhEvalNorm"] = pct(oh_eval.get("correct_norm") or 0, 1)
+    m["qOneOhEvalExact"] = pct(oh_eval.get("correct_exact") or 0, 1)
+    m["qOneOhEvalHits"] = f"{int(oh_eval.get('hits') or 0):,}"
+    m["qOneOhEvalCalls"] = f"{int(oh_eval.get('calls') or 0):,}"
+    m["qOneSwEvalHit"] = pct(sw_eval.get("hit_rate") or 0, 1)
+    m["qOneSwEvalNorm"] = pct(sw_eval.get("correct_norm") or 0, 1)
+    m["qOneSwEvalExact"] = pct(sw_eval.get("correct_exact") or 0, 1)
+    m["qOneSwEvalHits"] = f"{int(sw_eval.get('hits') or 0):,}"
+    m["qOneSwEvalCalls"] = f"{int(sw_eval.get('calls') or 0):,}"
+    m["qOneOhFileRHit"] = pct(oh_fr.get("hit_rate") or 0, 1)
+    m["qOneOhFileWHit"] = pct(oh_fw.get("hit_rate") or 0, 2)
+    m["qOneSwFileRNorm"] = pct(sw_fr.get("correct_norm") or 0, 1)
+
+    oh_det = _det_cell("openhands/eval")
+    sw_det = _det_cell("sweagent/eval")
+    # differ_norm = 1 - correct_norm when only memo is available
+    oh_dn = oh_det.get("differ_norm")
+    if oh_dn is None and oh_det.get("correct_norm") is not None:
+        oh_dn = 1.0 - float(oh_det["correct_norm"])
+    sw_dn = sw_det.get("differ_norm")
+    if sw_dn is None and sw_det.get("correct_norm") is not None:
+        sw_dn = 1.0 - float(sw_det["correct_norm"])
+    oh_de = oh_det.get("differ_exact")
+    if oh_de is None and oh_det.get("correct_exact") is not None:
+        oh_de = 1.0 - float(oh_det["correct_exact"])
+    sw_de = sw_det.get("differ_exact")
+    if sw_de is None and sw_det.get("correct_exact") is not None:
+        sw_de = 1.0 - float(sw_det["correct_exact"])
+    m["qOneOhDifferNorm"] = pct(oh_dn or 0, 1)
+    m["qOneSwDifferNorm"] = pct(sw_dn or 0, 1)
+    m["qOneOhDifferExact"] = pct(oh_de or 0, 1)
+    m["qOneSwDifferExact"] = pct(sw_de or 0, 1)
+
+    # Pre-registered H1 falsification (H1_memoization.md): reject if hit <10% at k=8
+    # OR correct_norm <90%. We also report the full-EVAL hit (OpenHands <10%).
+    oh_scale = scaling.get("openhands") or {}
+    sw_scale = scaling.get("sweagent") or {}
+    m["qOneOhScaleN"] = str(int(oh_scale.get("n_instances") or 0))
+    m["qOneSwScaleN"] = str(int(sw_scale.get("n_instances") or 0))
+    k_names = {2: "Two", 4: "Four", 8: "Eight", 16: "Sixteen", 32: "ThirtyTwo"}
+    for fw_prefix, block in (("Oh", oh_scale), ("Sw", sw_scale)):
+        for k, kn in k_names.items():
+            cell = block.get(str(k)) or {}
+            if not cell:
                 continue
-            cell = block[key]
-            hr_ = cell.get("hit_rate")
-            if hr_ is None:
-                continue
-            scale_lines.append(f"{fw} {key} {hr_:.6f}")
-    if scale_lines:
-        with open(os.path.join(DATA, "q1_scaling.dat"), "w") as o:
-            o.write("fw k hit\n")
-            for line in scale_lines:
-                o.write(line + "\n")
+            tag = f"qOne{fw_prefix}ScaleK{kn}"
+            m[tag] = pct(cell.get("hit_rate") or 0, 1)
+            ci = cell.get("ci95") or [None, None]
+            if ci[0] is not None:
+                m[f"{tag}Lo"] = pct(ci[0], 1)
+            if ci[1] is not None:
+                m[f"{tag}Hi"] = pct(ci[1], 1)
+            if cell.get("correct_norm") is not None:
+                m[f"{tag}Norm"] = pct(cell["correct_norm"], 1)
 
-    tax_fig = ""
-    if frameworks and cat_keys:
-        tax_fig = r"""
-\begin{figure}[t]\centering
-\begin{tikzpicture}
-\begin{axis}[ybar stacked, width=\columnwidth, height=4.4cm,
-  symbolic x coords={""" + ",".join(fw.replace(" ", "") for fw in frameworks) + r"""},
-  xtick=data, ylabel={tool calls}, tick label style={font=\scriptsize},
-  legend style={font=\scriptsize, at={(0.5,1.02)}, anchor=south, legend columns=3},
-  enlarge x limits=0.25]
-"""
-        # stacked from dat is awkward in pgfplots without columns; emit simple bars of totals
-        tax_fig = r"""
-\begin{figure}[t]\centering\footnotesize
-\begin{tabular}{l""" + "r" * len(cat_keys) + r"""}\toprule
-Framework """ + "".join(f"& {tex_escape(c)} " for c in cat_keys) + r"""\\\midrule
-"""
-        for fw in frameworks:
-            cats = stats[fw].get("categories") or {}
-            tax_fig += tex_escape(fw) + "".join(
-                f"& {int(cats.get(c, 0)):,} " for c in cat_keys
-            ) + "\\\\\n"
-        tax_fig += (
-            r"\bottomrule\end{tabular}"
-            r"\caption{Q1 tool-call taxonomy by framework (from \texttt{q1\_summary.json}).}"
-            r"\label{tab:q1tax}\end{figure}"
+    # H1 outcomes (per framework, EVAL)
+    oh_hit = float(oh_eval.get("hit_rate") or 0)
+    oh_norm = float(oh_eval.get("correct_norm") or 0)
+    sw_hit = float(sw_eval.get("hit_rate") or 0)
+    sw_norm = float(sw_eval.get("correct_norm") or 0)
+    # OpenHands: full EVAL hit 9.83% < 10% → reject; SWE-agent: 85.5% < 90% → reject unsafe
+    # ASCII-only (no %, $, \\): safe inside \\newcommand in the preamble.
+    # Letter-only names: TeX control sequences cannot contain digits.
+    m["qOneOhHOne"] = (
+        "rejected (hit under 10 pct on full EVAL)"
+        if oh_hit < 0.10
+        else (
+            "rejected (correct under 90 pct)"
+            if oh_norm < 0.90
+            else "not rejected on EVAL thresholds"
         )
+    )
+    m["qOneSwHOne"] = (
+        "rejected as unsafe (correct under 90 pct)"
+        if sw_norm < 0.90
+        else (
+            "rejected (hit under 10 pct)"
+            if sw_hit < 0.10
+            else "not rejected on EVAL thresholds"
+        )
+    )
 
-    scale_fig = ""
-    if scale_lines:
-        scale_fig = r"""
-\begin{figure}[t]\centering
-\begin{tikzpicture}
-\begin{axis}[width=\columnwidth, height=4.2cm, xlabel={rollouts $k$},
-  ylabel={hit rate}, ymin=0, ymax=1, grid=major, grid style={gray!20},
-  tick label style={font=\scriptsize}, legend style={font=\scriptsize}]
-"""
+    # Scaling dat with CIs for pgfplots
+    with open(os.path.join(DATA, "q1_scaling.dat"), "w") as o:
+        o.write("fw k hit lo hi\n")
         for fw, block in scaling.items():
-            coords = []
-            for key in sorted(block.keys(), key=lambda x: int(x) if str(x).isdigit() else 10**9):
+            for key in sorted(
+                block.keys(), key=lambda x: int(x) if str(x).isdigit() else 10**9
+            ):
                 if not str(key).isdigit():
                     continue
                 cell = block[key]
                 hr_ = cell.get("hit_rate")
                 if hr_ is None:
                     continue
-                coords.append(f"({key},{hr_:.4f})")
-            if coords:
-                scale_fig += (
-                    f"\\addplot[thick,mark=*] coordinates {{{' '.join(coords)}}};"
-                    f"\\addlegendentry{{{tex_escape(fw)}}}\n"
+                ci = cell.get("ci95") or [hr_, hr_]
+                o.write(
+                    f"{fw} {key} {hr_:.6f} {float(ci[0]):.6f} {float(ci[1]):.6f}\n"
                 )
-        scale_fig += (
-            r"\end{axis}\end{tikzpicture}"
-            r"\caption{Q1 history-keyed hit rate versus number of rollouts $k$ per task.}"
-            r"\label{fig:q1scale}\end{figure}"
-        )
+
+    # Compact taxonomy table (light vs heavy of sandbox; need-VM share)
+    tax_table = r"""
+\begin{table}[t]\centering\footnotesize\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Framework & runs & tasks & sandbox & light/sandbox\\\midrule
+OpenHands & \qOneOhRuns & \qOneOhTasks & \qOneOhNeedVm\% & \qOneOhLight\%\\
+SWE-agent & \qOneSwRuns & \qOneSwTasks & \qOneSwNeedVm\% & \qOneSwLight\%\\
+\bottomrule
+\end{tabular}
+\caption{Q1 taxonomy: share of calls that touch the sandbox, and of those, the
+share that are light (editor view/edit or read-only shell).}\label{tab:q1tax}
+\end{table}
+"""
+
+    # Scaling figure with explicit y error bars (bootstrap 95\% CIs)
+    scale_fig = r"""
+\begin{figure}[t]\centering
+\begin{tikzpicture}
+\begin{axis}[width=\columnwidth, height=4.4cm, xlabel={rollouts $k$},
+  ylabel={hit rate}, ymin=0, ymax=0.28, xmin=1.5, xmax=40,
+  xmode=log, log basis x=2,
+  xtick={2,4,8,16,32}, xticklabels={2,4,8,16,32},
+  grid=major, grid style={gray!20},
+  tick label style={font=\scriptsize},
+  legend style={font=\scriptsize, at={(0.02,0.98)}, anchor=north west},
+  error bars/y dir=both, error bars/y explicit]
+"""
+    colors = {"openhands": "leaf", "sweagent": "ink"}
+    for fw, block in scaling.items():
+        coords = []
+        for key in sorted(
+            block.keys(), key=lambda x: int(x) if str(x).isdigit() else 10**9
+        ):
+            if not str(key).isdigit():
+                continue
+            cell = block[key]
+            hr_ = cell.get("hit_rate")
+            if hr_ is None:
+                continue
+            ci = cell.get("ci95") or [hr_, hr_]
+            # pgfplots error bars: (x,y) +- (0, abs err)
+            yerr_lo = max(0.0, hr_ - float(ci[0]))
+            yerr_hi = max(0.0, float(ci[1]) - hr_)
+            coords.append(
+                f"({key},{hr_:.4f}) -= (0,{yerr_lo:.4f}) += (0,{yerr_hi:.4f})"
+            )
+        if coords:
+            col = colors.get(fw, "black")
+            scale_fig += (
+                f"\\addplot[{col},thick,mark=*,mark size=1.4pt] coordinates "
+                f"{{{' '.join(coords)}}};\\addlegendentry{{{tex_escape(fw)}}}\n"
+            )
+    scale_fig += (
+        r"\end{axis}\end{tikzpicture}"
+        r"\caption{Q1 history-keyed hit rate vs.\ rollouts $k$ (instances with "
+        r"$\ge 32$ runs; 10 random draws per $k$). Error bars are bootstrap 95\% "
+        r"CIs over instances (OpenHands $n{=}\qOneOhScaleN$; SWE-agent "
+        r"$n{=}\qOneSwScaleN$).}"
+        r"\label{fig:q1scale}\end{figure}"
+    )
+
+    section = r"""
+\section{Workload characterization (Q1)}\label{sec:q1}
+This section reports the pre-registered H1 \emph{measurement} on
+\qOneRuns{} public trajectories across \qOneTasks{} tasks: history-keyed
+cross-run reuse of sandbox tool calls~\cite{tvcache,bunshin}. We do not claim
+the mechanism as novel (\S\ref{sec:neg}).
+
+\paragraph{Taxonomy.}
+Table~\ref{tab:q1tax}: \qOneOhNeedVm\% / \qOneSwNeedVm\% of calls touch the
+sandbox; of those, \qOneOhLight\% / \qOneSwLight\% are light
+(view/edit/read-only shell). OpenHands file-write hits are only
+\qOneOhFileWHit\% against file-read \qOneOhFileRHit\% on EVAL---edits almost
+never collide at a shared history key.
+
+""" + tax_table + r"""
+\paragraph{EVAL hit rates and pre-registered H1 outcome.}
+On the held-out EVAL split, OpenHands history-keyed hit rate is
+\qOneOhEvalHit\% (\qOneOhEvalHits{}/\qOneOhEvalCalls{} calls) with
+\qOneOhEvalNorm\% normalized / \qOneOhEvalExact\% exact correctness among hits;
+SWE-agent is \qOneSwEvalHit\% (\qOneSwEvalHits{}/\qOneSwEvalCalls{}) with
+\qOneSwEvalNorm\% / \qOneSwEvalExact\%.
+Pre-registration (\texttt{research/registry/H1\_memoization.md}) rejects H1 if
+hit rate ${<}10\%$ at $k{=}8$ or if ${<}90\%$ of hits are normalized-correct.
+\textbf{OpenHands:} full-EVAL hit \qOneOhEvalHit\% ${<}10\%$ $\Rightarrow$
+\qOneOhHOne{} (the $k{=}8$ scaling subset is \qOneOhScaleKEight\% with CI
+[\qOneOhScaleKEightLo, \qOneOhScaleKEightHi] on only \qOneOhScaleN{} tasks and
+straddles 10\%).
+\textbf{SWE-agent:} normalized correctness \qOneSwEvalNorm\% ${<}90\%$
+$\Rightarrow$ \qOneSwHOne{} (file reads alone are \qOneSwFileRNorm\%).
+SWE-agent $k$-scaling rises from \qOneSwScaleKTwo\% at $k{=}2$ to
+\qOneSwScaleKThirtyTwo\% at $k{=}32$ ($n{=}\qOneSwScaleN{}$).
+
+\paragraph{Determinism observation (not a proof).}
+Among EVAL hits, logged outputs for identical (history, call) keys disagree
+after normalization in \qOneOhDifferNorm\% of OpenHands cases and
+\qOneSwDifferNorm\% of SWE-agent cases (\qOneOhDifferExact\% /
+\qOneSwDifferExact\% exact). This is evidence that history-keyed caches
+assuming outputs depend only on state{+}args (as in TVCache) can serve
+incorrect results on real traces. Alternative explanations include: log-based
+keys without live sandbox replay; the documented cwd-token limitation in the
+shipped \texttt{q1.py} (cwd stays empty across \texttt{cd}); environment drift
+between dataset runs; and residual normalizer limits. We present this as an
+observation, not a proof of agent nondeterminism.
+
+""" + scale_fig + "\n"
 
     with open(q1_section_path, "w") as o:
-        o.write(
-            r"""
-\section{Workload characterization (Q1)}\label{sec:q1}
-This section reports the pre-registered H1 \emph{measurement} on public trajectories:
-history-keyed cross-run reuse of sandbox tool calls. We do not claim the mechanism as
-novel; it is anticipated by TVCache and BunshinRL (\S\ref{sec:neg}).
-"""
-            + (hit_txt + "\n" if hit_txt else "")
-            + tax_fig
-            + scale_fig
-            + "\n"
-        )
+        o.write(section)
 
 # Always ensure q1_section exists
 if not os.path.exists(q1_section_path):

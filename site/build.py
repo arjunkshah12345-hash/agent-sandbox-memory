@@ -409,25 +409,85 @@ if q1:
 
     q1_chart = {"taxonomy": taxonomy, "hits": hit_bars, "scaling": scale_line}
 
-    # Prose numbers from eval "all" if present
-    eval_all = None
-    for k, v in memo.items():
-        if k.endswith("/eval") and "all" in v:
-            eval_all = v["all"]
-            break
-    hit_txt = ""
-    if eval_all and eval_all.get("hit_rate") is not None:
-        hit_txt = (
-            f" On the held-out eval split, the overall cross-run hit rate is "
-            f"<b>{eval_all['hit_rate']*100:.1f}%</b>"
-            f" ({fmt_int(int(eval_all.get('hits', 0)))}/{fmt_int(int(eval_all.get('calls', 0)))} calls)"
-        )
-        if eval_all.get("correct_norm") is not None:
-            hit_txt += (
-                f", with <b>{eval_all['correct_norm']*100:.1f}%</b> of hits "
-                f"matching under the output normalizer"
+    # Prose from EVAL splits + taxonomy + determinism (macro-aligned with paper)
+    tax = q1.get("taxonomy_shares") or {}
+    det = q1.get("determinism") or {}
+    parts = []
+    oh_t, sw_t = tax.get("openhands") or {}, tax.get("sweagent") or {}
+    if oh_t or sw_t:
+        oh_light = (oh_t.get("light") or {}).get("share_of_sandbox")
+        sw_light = (sw_t.get("light") or {}).get("share_of_sandbox")
+        oh_vm = oh_t.get("need_vm_share")
+        sw_vm = sw_t.get("need_vm_share")
+        if oh_vm is not None and sw_vm is not None and oh_light is not None and sw_light is not None:
+            parts.append(
+                f" Sandbox-touching calls are <b>{oh_vm*100:.1f}%</b> / "
+                f"<b>{sw_vm*100:.1f}%</b> (OpenHands / SWE-agent); of those, "
+                f"<b>{oh_light*100:.1f}%</b> / <b>{sw_light*100:.1f}%</b> are light "
+                f"(view/edit/read-only shell)."
             )
-        hit_txt += "."
+
+    def _eval_line(label: str, cell: dict) -> str:
+        hr = cell.get("hit_rate")
+        if hr is None:
+            return ""
+        s = (
+            f" {label} EVAL hit <b>{hr*100:.1f}%</b>"
+            f" ({fmt_int(int(cell.get('hits', 0)))}/{fmt_int(int(cell.get('calls', 0)))})"
+        )
+        if cell.get("correct_norm") is not None:
+            s += f", <b>{cell['correct_norm']*100:.1f}%</b> normalized-correct"
+        return s + "."
+
+    oh_eval = (memo.get("openhands/eval") or {}).get("all") or {}
+    sw_eval = (memo.get("sweagent/eval") or {}).get("all") or {}
+    oh_line = _eval_line("OpenHands", oh_eval)
+    sw_line = _eval_line("SWE-agent", sw_eval)
+    parts.append(oh_line)
+    parts.append(sw_line)
+
+    # H1 pre-registered outcome
+    h1_bits = []
+    if oh_eval.get("hit_rate") is not None and oh_eval["hit_rate"] < 0.10:
+        h1_bits.append(
+            f"OpenHands full-EVAL hit {oh_eval['hit_rate']*100:.1f}% &lt; 10% → "
+            f"<b>H1 rejected</b>"
+        )
+    if sw_eval.get("correct_norm") is not None and sw_eval["correct_norm"] < 0.90:
+        h1_bits.append(
+            f"SWE-agent normalized correctness {sw_eval['correct_norm']*100:.1f}% "
+            f"&lt; 90% → <b>H1 rejected as unsafe</b>"
+        )
+    if h1_bits:
+        parts.append(" Pre-registered outcome: " + "; ".join(h1_bits) + ".")
+
+    oh_det = (det.get("openhands/eval") or {}).get("all") or oh_eval
+    sw_det = (det.get("sweagent/eval") or {}).get("all") or sw_eval
+    oh_dn = oh_det.get("differ_norm")
+    if oh_dn is None and oh_det.get("correct_norm") is not None:
+        oh_dn = 1.0 - float(oh_det["correct_norm"])
+    sw_dn = sw_det.get("differ_norm")
+    if sw_dn is None and sw_det.get("correct_norm") is not None:
+        sw_dn = 1.0 - float(sw_det["correct_norm"])
+    if oh_dn is not None and sw_dn is not None:
+        parts.append(
+            f" Determinism observation: identical (history, call) keys disagree after "
+            f"normalization in <b>{oh_dn*100:.1f}%</b> (OpenHands) and "
+            f"<b>{sw_dn*100:.1f}%</b> (SWE-agent) of EVAL hits—evidence that "
+            f"state+args caches (TVCache-style) can serve incorrect results on real "
+            f"traces; alternative explanations include log-based keys, the cwd-token "
+            f"limitation in q1, environment drift, and normalizer limits."
+        )
+
+    sw_k = (scaling.get("sweagent") or {})
+    if sw_k.get("2") and sw_k.get("32"):
+        parts.append(
+            f" SWE-agent <i>k</i>-scaling: "
+            f"{sw_k['2']['hit_rate']*100:.1f}%→{sw_k['32']['hit_rate']*100:.1f}% "
+            f"for <i>k</i>=2..32 (n={int(sw_k.get('n_instances') or 0)})."
+        )
+
+    hit_txt = "".join(p for p in parts if p)
 
     q1_section = f"""
 <section id="workload" class="optional">
