@@ -556,22 +556,23 @@ else:
     sw_hit = float(sw_eval.get("hit_rate") or 0)
     sw_norm = float(sw_eval.get("correct_norm") or 0)
     # OpenHands: full EVAL hit 9.83% < 10% → reject; SWE-agent: 85.5% < 90% → reject unsafe
-    # ASCII-only (no %, $, \\): safe inside \\newcommand in the preamble.
+    # ASCII-only prose (no %, $, \\) so macros are safe in \\newcommand; thresholds
+    # are restated with proper math in the surrounding section text.
     # Letter-only names: TeX control sequences cannot contain digits.
     m["qOneOhHOne"] = (
-        "rejected (hit under 10 pct on full EVAL)"
+        "rejected on hit-rate falsification"
         if oh_hit < 0.10
         else (
-            "rejected (correct under 90 pct)"
+            "rejected on correctness"
             if oh_norm < 0.90
             else "not rejected on EVAL thresholds"
         )
     )
     m["qOneSwHOne"] = (
-        "rejected as unsafe (correct under 90 pct)"
+        "rejected as unsafe"
         if sw_norm < 0.90
         else (
-            "rejected (hit under 10 pct)"
+            "rejected on hit-rate falsification"
             if sw_hit < 0.10
             else "not rejected on EVAL thresholds"
         )

@@ -394,20 +394,21 @@ def derive_q1() -> dict[str, str]:
     sw_hit = float(sw_eval.get("hit_rate") or 0)
     sw_norm = float(sw_eval.get("correct_norm") or 0)
     # Letter-only names (TeX forbids digits in control sequences).
+    # Keep wording identical to paper/gen_numbers.py.
     out["qOneOhHOne"] = (
-        "rejected (hit under 10 pct on full EVAL)"
+        "rejected on hit-rate falsification"
         if oh_hit < 0.10
         else (
-            "rejected (correct under 90 pct)"
+            "rejected on correctness"
             if oh_norm < 0.90
             else "not rejected on EVAL thresholds"
         )
     )
     out["qOneSwHOne"] = (
-        "rejected as unsafe (correct under 90 pct)"
+        "rejected as unsafe"
         if sw_norm < 0.90
         else (
-            "rejected (hit under 10 pct)"
+            "rejected on hit-rate falsification"
             if sw_hit < 0.10
             else "not rejected on EVAL thresholds"
         )

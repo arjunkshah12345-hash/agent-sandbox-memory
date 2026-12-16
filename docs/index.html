@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>What Does an AI Agent's Sandbox Need?</title>
+<title>What Does an AI Agent's Sandbox Need? — Live State, File Diffs, and Observational Memoization in 147k Runs</title>
 <meta name="description" content="Live state, file diffs, and observational memoization measured on 147,110 agent runs — with honest negative results.">
-<meta property="og:title" content="What Does an AI Agent's Sandbox Need?">
-<meta property="og:description" content="Measurement study: live state rarity, 99.5% next-command fidelity from file diffs, Firecracker comparison, and observational tool-call memoization on 147,110 runs.">
+<meta property="og:title" content="What Does an AI Agent's Sandbox Need? — Live State, File Diffs, and Observational Memoization in 147k Runs">
+<meta property="og:description" content="Measurement study: live state rarity, 99.5% next-command fidelity from file diffs, Firecracker comparison, observational memoization (E3), and Q1 workload characterization on 147,110 runs.">
 <style>
 :root {
   --ink: #000;
@@ -44,8 +44,16 @@ header.paper h1 {
   font-size: 1.65rem;
   font-weight: bold;
   line-height: 1.25;
-  margin: 0 0 12px;
+  margin: 0 0 6px;
   text-align: center;
+}
+header.paper .subtitle {
+  text-align: center;
+  font-size: 1.05rem;
+  font-style: italic;
+  color: var(--mute);
+  margin: 0 0 14px;
+  line-height: 1.35;
 }
 header.paper .authors {
   text-align: center;
@@ -219,6 +227,7 @@ pre.bib {
 <header class="paper">
   <div class="wrap">
     <h1>What Does an AI Agent’s Sandbox Need?</h1>
+    <p class="subtitle">Live State, File Diffs, and Observational Memoization in 147k Runs</p>
     <p class="authors">Arjun Shah</p>
     <p class="affil">Jasmine · <a href="https://tryjasmine.dev">tryjasmine.dev</a></p>
     <p class="links">
@@ -227,20 +236,41 @@ pre.bib {
     </p>
     <div class="abstract">
       <p><span class="label">Abstract.</span>
-      Hosting platforms keep agent sandboxes resident or snapshot their memory between
-      tool calls. We ask what state they actually need. A static scan of 147,110
+      Hosting platforms for AI coding agents keep sandboxes resident or snapshot their
+      memory between tool calls. We ask, with measurements rather than a new checkpoint
+      protocol, what state those sandboxes actually need. A static scan of 147,110
       public OpenHands and SWE-agent runs (6.4M tool calls) bounds live post-step
-      processes at 0.24% / 0.05% of steps; replay finds 9 live
-      steps of 17,272 (0.05%). At 1,200 checkpoints, restoring a gzipped
-      file diff (median 11&#8239;KB) plus shell cwd/env reproduces the next command with
-      normalized byte-identical output 1,194 times (99.5%). On the same KVM host,
-      that diff is 4.5–1,531× smaller than Firecracker dirty memory.
-      These results confirm and extend Crab and DeltaBox at public scale—not a new
-      insight about filesystem-first checkpoints. Observational (read-set-validated)
-      memoization—Vesta/Rattle applied to agent tool calls—hits more same-task reuse than
-      TVCache-style history keys with fair baselines, but validation cost cancels tool-time
-      savings on this SWE-style corpus: tool execution is not the bottleneck. History-keyed
-      memoization was anticipated by TVCache/BunshinRL.</p>
+      processes at 0.24% / 0.05% of steps; replay of 300
+      runs finds 9 live steps of 17,272 (0.05%). At 1,200
+      random checkpoints, restoring a gzipped file diff (median 11&#8239;KB) plus shell
+      cwd/env reproduces the agent’s next command with normalized byte-identical output
+      1,194 times (99.5%). On the same KVM host, that diff is
+      4.5–1,531× smaller than Firecracker dirty memory for the
+      same state. These results confirm and extend Crab and DeltaBox at public scale; they
+      are not a new insight about filesystem-first checkpoints.</p>
+      <p>
+      We then apply classical observational (read-set-validated) memoization—the technique
+      of Vesta and Rattle—to agent tool calls (E3: 6 repos, 18
+      tasks, 72 runs, 4,039 cacheable calls). Under the fairest
+      same-task comparison, observational hits are <b>17.7%</b> versus
+      <b>5.8%</b> for a TVCache-style history key with read-only skip
+      (3.0×). All-scope reuse including same-run and cross-task is
+      <b>24.9%</b> versus <b>4.0%</b> history-default
+      (6.2×), reported only as a secondary figure with that caveat. Hits
+      are <b>99.1%</b> normalized-correct, 98.8% exact,
+      99.8% write-effect correct; 9 are incorrect.
+      Editor views are 50.5% of hits. Validation cost
+      (104.3&nbsp;s) approximately cancels claimed savings
+      (104.5&nbsp;s; 1.45&nbsp;s/run): on this SWE-style
+      workload, tool execution is not the bottleneck. History-keyed memoization was
+      anticipated by TVCache/BunshinRL; an E2 pilot hit only ~1.2%. On the full
+      public corpus (Q1: 147,110 runs / 9,897 tasks), EVAL history-keyed hits
+      are 9.8% (OpenHands; &lt;10% ⇒ H1 rejected) and 14.9%
+      (SWE-agent; 85.5% correct ⇒ rejected as unsafe), with normalized
+      output disagreement on 5.1% / 14.5% of identical
+      (history, call) keys. We state threats, limitations, and the experiments that would
+      make observational reuse a systems win.
+      </p>
     </div>
     <nav class="toc" aria-label="Contents">
       <span class="label">Contents.</span>
@@ -252,6 +282,7 @@ pre.bib {
         <li class="toc-opt" data-requires="observational" hidden><a href="#observational">Observational memoization</a></li>
         <li><a href="#kvm">Firecracker comparison</a></li>
         <li><a href="#design">Design</a></li>
+        <li><a href="#neg">Negative results</a></li>
         <li><a href="#limits">Limitations &amp; future work</a></li>
         <li><a href="#refs">References</a></li>
       </ol>
@@ -284,11 +315,15 @@ pre.bib {
     1,200 checkpoints—empirical scale confirming/extending Crab and DeltaBox, not a
     new insight that filesystem-first checkpoints suffice for SWE-style agents.
     (2)&nbsp;Same-host Firecracker comparison in Jasmine&nbsp;[17].
-    (3)&nbsp;Observational memoization of agent tool calls (Vesta/Rattle applied to tool
-    argv) with fair TVCache-style baselines, soundness gaps, and a negative economic
+    (3)&nbsp;Observational memoization of agent tool calls (Vesta/Rattle / forward-build
+    caching applied to <span class="mono">(command, cwd, env)</span> with strace-derived
+    read sets) with fair TVCache-style baselines, soundness gaps, and a negative economic
     finding on this corpus.
-    (4)&nbsp;Negative results: history-keyed memoization anticipated by TVCache&nbsp;[9] /
-    BunshinRL&nbsp;[10]; an E2 pilot hit only ~1%.
+    (4)&nbsp;History-keyed memoization at public scale (Q1): TVCache-style keys on
+    147,110 runs / 9,897 tasks (taxonomy, EVAL hit rates, <i>k</i>-scaling);
+    pre-registered H1 is rejected on both frameworks.
+    (5)&nbsp;Negative results: history-keyed memoization anticipated by TVCache&nbsp;[9] /
+    BunshinRL&nbsp;[10]; an E2 pilot hit only ~1.2%.
     Code and data are public&nbsp;[18].
   </p>
 </section>
@@ -296,20 +331,39 @@ pre.bib {
 <section id="related">
   <h2>Related work</h2>
   <p>
-    <b>Checkpointing.</b> Crab&nbsp;[2] reports &gt;75% of turns stateless and that SWE-bench
-    trajectories rarely need full process checkpoints. DeltaBox&nbsp;[1] finds filesystem
-    deltas ≪ memory deltas and many read-only checkpoints. TenonAgent, TideSand,
-    AgentZip, SpecBox, and DSec address teardown, multiplexing, compression, speculative
-    prep, and disk-diff snapshots. Filesystem-only persistence already ships (E2B, Modal,
-    Cloudflare). Our role is public-scale confirmation plus a next-command byte-identity
-    test—not a new checkpoint protocol.
+    <b>Agent sandbox checkpointing.</b> Crab&nbsp;[2] classifies turn effects
+    (none / filesystem / process / full), uses ZFS + CRIU adaptively, and reports that
+    &gt;75% of turns are stateless and that SWE-bench trajectories rarely need full
+    process checkpoints. DeltaBox&nbsp;[1] tracks filesystem and process deltas; a large
+    share of checkpoints are classified read-only, and filesystem deltas are orders of
+    magnitude smaller than memory deltas per step. TenonAgent&nbsp;[16] separates logical
+    lifetime from the physical sandbox and tears down when no required state lives only
+    in live processes. TideSand&nbsp;[4] multiplexes sandboxes with speculative swap and
+    selective CRIU rollback. AgentZip&nbsp;[3] compresses idle sandbox memory;
+    Tide&nbsp;[5] reclaims phased microVM memory; SpecBox&nbsp;[6] prepares sandboxes
+    speculatively; DSec&nbsp;[7] ships incremental disk snapshots
+    (<span class="mono">pack_diff</span>) and memory pause. Shipped products already
+    offer filesystem-only persistence (E2B <span class="mono">mode: filesystem</span>,
+    Modal filesystem snapshots as diffs from a base image, Cloudflare idle FS snapshots).
+    Our live-state and diff-fidelity numbers sit in this line as a <em>public,
+    large-scale</em> confirmation with a next-command byte-identity test—not as a new
+    checkpoint design.
   </p>
   <p>
-    <b>Tool-call caches.</b> TVCache&nbsp;[9] and BunshinRL&nbsp;[10] key on tool-call history;
-    they do not track read sets or reuse across tasks. <b>Classical observational
-    memoization</b> (Vesta&nbsp;[11], Rattle&nbsp;[12], Bazel remote caching&nbsp;[13]) is exactly
-    the E3 keying idea. Medes&nbsp;[14] and REAP&nbsp;[15] speak to idle/cold-start memory cost,
-    not agent tool-output keys.
+    <b>Tool-call and trajectory caching.</b> TVCache&nbsp;[9] (ICML 2026) caches tool
+    results under tool-call history with longest-prefix matching and optional sandbox
+    snapshots on partial matches. BunshinRL&nbsp;[10] combines tool-call-prefix caching
+    with workspace forking for agentic RL. Neither tracks read sets or reuses across
+    tasks. Declared-dependency tool caches and result stores appear in adjacent
+    agent-infra work; we do not claim novelty for history keys.
+  </p>
+  <p>
+    <b>Classical observational memoization.</b> Vesta&nbsp;[11] caches function calls
+    using precise dependencies. Rattle&nbsp;[12] builds scripts with syscall-traced
+    perfect dependencies. Bazel remote caching&nbsp;[13] memoizes actions on command +
+    input digests. Our E3 keys are this idea pointed at agent argv. Medes&nbsp;[14] and
+    REAP&nbsp;[15] address idle/cold-start memory working sets in serverless settings;
+    they motivate why memory snapshots are expensive, not how to key agent tool outputs.
   </p>
 </section>
 
@@ -475,8 +529,28 @@ pre.bib {
   </ol>
 </section>
 
+<section id="neg">
+  <h2><span class="secnum">7</span> Negative results</h2>
+  <h3>H1 anticipated</h3>
+  <p>
+    Cross-agent history-keyed memoization was pre-registered as H1, then abandoned as a
+    mechanism contribution after finding TVCache&nbsp;[9] and BunshinRL&nbsp;[10].
+    Remaining value is the Q1 measurement above: on EVAL, OpenHands hits
+    9.8% (&lt;10% bar) and SWE-agent normalized correctness is
+    85.5% (&lt;90% safety bar), so H1 fails its own pre-registered criteria
+    on both frameworks (rejected on hit-rate falsification; rejected as unsafe).
+  </p>
+  <h3>E2 pilot</h3>
+  <p>
+    A small real-execution pilot with history keys
+    (<span class="mono">results/pilots/e2_pilot_K3.jsonl</span>) recorded
+    3 hits on 255 executions (1.2%)—about 1%—consistent
+    with low history reuse when trajectories diverge early.
+  </p>
+</section>
+
 <section id="limits">
-  <h2><span class="secnum">7</span> Limitations and future work</h2>
+  <h2><span class="secnum">8</span> Limitations and future work</h2>
   <ul>
     <li><b>Workloads.</b> OpenHands and SWE-agent on Python SWE-rebench repos. REPL,
       browser, and long-running server agents are the fallback case.</li>
@@ -654,10 +728,10 @@ pre.bib {
     container.innerHTML = "";
     container.classList.add("plot");
     container.style.position = "relative";
+    // Omit height so the viewBox sets aspect ratio; SVG forbids height="auto".
     var svg = el("svg", {
       viewBox: "0 0 " + W + " " + H,
       width: "100%",
-      height: "auto",
       role: "img",
       "aria-label": opts.aria || "chart"
     });
@@ -1055,7 +1129,7 @@ pre.bib {
 
 </script>
 <script>
-const DATA = {"cdf":[67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,262,466,469,472,608,722,769,793,865,909,944,957,970,990,1002,1041,1111,1187,1238,1254,1286,1368,1430,1520,1562,1598,1743,1819,1883,1955,2054,2098,2124,2166,2252,2507,2627,2729,2821,2968,3013,3146,3224,3355,3401,3487,3638,3656,3781,3811,4052,4203,4312,4516,4637,4660,4804,4945,5245,5262,5381,5514,5549,5638,5657,5762,5853,5954,6010,6058,6088,6191,6289,6365,6414,6458,6681,6714,6777,6799,6841,7016,7211,7243,7390,7489,7629,7681,7883,7978,8078,8284,8427,8562,8715,8817,8910,9041,9103,9215,9418,9460,9580,9768,9973,9992,10050,10102,10241,10280,10478,10535,10889,10933,11138,11162,11271,11373,11563,11580,11654,11844,11882,11972,12082,12449,12535,12597,12712,12813,13238,13311,13315,13319,13338,13428,13625,13704,13991,14162,14499,14710,14924,15174,15458,15621,15672,15932,16014,16044,16236,16454,16566,16713,17099,17229,17370,17573,17714,17849,18007,18228,18326,18478,18622,18787,18959,19225,19597,19842,20377,20530,20644,20769,21289,21508,21698,21846,21904,22047,22264,22317,22391,22703,22708,22952,23283,23999,24411,24601,24793,25138,25936,26130,26564,27017,27721,27872,28329,28593,28805,29327,29492,29840,29884,29956,30224,30357,30577,30766,31235,31546,31842,32308,32593,32669,32851,33603,33902,34175,34798,34999,35262,35278,36593,37509,37776,39139,39197,40685,41904,41957,42152,43281,44523,45095,46293,46925,47039,47796,49374,49541,52568,53447,54295,57364,58292,60434,60614,63859,65921,67868,70933,71298,71581,74086,76150,84790,85420,90167,93348,104684,108020,111480,128340,129868,135410,146095,150399,151270,155701,162481,166035,173502,175079,222743,229313,234113,291168,305665,352139,361835,420905,426269,430849,437963,444162,452587,459522,509256,631832,900189,919805,1023026,1023454,1026147,1027389,1030658,1037952,1044875,1045606,1050519,1125230,1396028,1451405,1464914,1520519,1523002,1702972,1732148,3506967,7378585,12395676,17242309,17254451,20625812,40677801],"cdfN":1200,"fidelity":{"categories":["p4","p5","p6"],"series":[{"label":"Identical next-command output","values":[0.9891666666666667,0.9941666666666668,0.995]}]},"p7":{"categories":["p50","p90","p99","pip install"],"state":[{"label":"Dirty memory","values":[17276928.0,17909760.0,55281664.0,102967296.0],"lo":[17187840,17793638.4,53889638.4,103126630.4],"hi":[17584947.2,18185420.8,55644160,106086809.6]},{"label":"File diff","values":[11284.5,230179.5,12420732.0,3734543.0],"lo":[11282.25,230177.9,12420674.6,3734336.8],"hi":[11285.2,230184.15,12420763.45,3734601]}],"latency":[{"label":"Memory resume+exec","values":[64.67,65.89500000000001,114.075,108.16999999999999],"lo":[63.914500000000004,67.473,97.054,102.748],"hi":[68.7175,87.4395,118.407,114.1625]},{"label":"Diff \u2192 warm VM","values":[55.285,76.11,313.90999999999997,342.04499999999996],"lo":[54.8965,74.2315,306.78200000000004,337.7525],"hi":[58.1775,78.7015,322.062,350.31]}]},"q1":{"taxonomy":{"categories":["openhands","sweagent"],"stacks":[{"label":"edit","values":[711417,695988]},{"label":"fs","values":[56030,58287]},{"label":"git","values":[12344,5649]},{"label":"input","values":[8711,0]},{"label":"install","values":[23966,8185]},{"label":"interrupt","values":[10,0]},{"label":"meta","values":[236977,924]},{"label":"other","values":[91210,117012]},{"label":"python","values":[611930,266667]},{"label":"ro","values":[911183,156818]},{"label":"test","values":[478322,10213]},{"label":"view","values":[1107607,714741]}]},"hits":{"categories":["all","file_r","file_w","sh_ro","sh_mut"],"series":[{"label":"openhands/eval","values":[0.09826745630610409,0.23201979052742908,0.0005856868228871838,0.07373671559261444,0.05452277657266811]},{"label":"sweagent/eval","values":[0.14867194663453978,0.2504130740440593,0.10463529178076361,0.16537523499822163,0.056214800716233616]}]},"scaling":{"series":[{"label":"openhands","x":[2,4,8,16,32],"y":[0.05054620534023023,0.09142866553805117,0.11874030694980076,0.1514180182528692,0.17760590433643367],"lo":[0.025522665882086855,0.04949918110403613,0.06896594490083686,0.08998093902778345,0.10980353456137681],"hi":[0.07638380750509788,0.13335814997206621,0.17028689076493597,0.21272895309597167,0.24540827411149055]},{"label":"sweagent","x":[2,4,8,16,32],"y":[0.056512556486993486,0.1042666614969364,0.14403392328066073,0.1802112074067654,0.21266884121853408],"lo":[0.054179219067545685,0.10000344905918723,0.1393598029680005,0.1743106277186801,0.2059893460617182],"hi":[0.05906170379184699,0.10799777908198184,0.14886380681067093,0.1859746934765448,0.22011272053360564]}]}},"e3":{"categories":["all","repo","run","task"],"series":[{"label":"Observational","values":[0.24907155236444664,0.02500618965090369,0.047288932904184205,0.17677642980935876],"lo":[0.228947,0.015538,0.038374,0.161828],"hi":[0.284102,0.039146,0.056137,0.205909]},{"label":"history_all","values":[0.040356523892052486,0.040356523892052486,0.040356523892052486,0.040356523892052486]},{"label":"history_ro","values":[0.05843030453082446,0.05843030453082446,0.05843030453082446,0.05843030453082446]}]},"p1":{"openhands":{"traj":67074,"steps":4316760,"steps_live":10565,"live_pct":0.2447437429924295,"never_live_pct":91.77028356740317,"shell_pct":49.12091476014418},"sweagent":{"traj":80036,"steps":2114505,"steps_live":1075,"live_pct":0.0508393217325095,"never_live_pct":99.76635514018692,"shell_pct":1.0457293787434885}}};
+const DATA = {"cdf":[67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,67,262,466,469,472,608,722,769,793,865,909,944,957,970,990,1002,1041,1111,1187,1238,1254,1286,1368,1430,1520,1562,1598,1743,1819,1883,1955,2054,2098,2124,2166,2252,2507,2627,2729,2821,2968,3013,3146,3224,3355,3401,3487,3638,3656,3781,3811,4052,4203,4312,4516,4637,4660,4804,4945,5245,5262,5381,5514,5549,5638,5657,5762,5853,5954,6010,6058,6088,6191,6289,6365,6414,6458,6681,6714,6777,6799,6841,7016,7211,7243,7390,7489,7629,7681,7883,7978,8078,8284,8427,8562,8715,8817,8910,9041,9103,9215,9418,9460,9580,9768,9973,9992,10050,10102,10241,10280,10478,10535,10889,10933,11138,11162,11271,11373,11563,11580,11654,11844,11882,11972,12082,12449,12535,12597,12712,12813,13238,13311,13315,13319,13338,13428,13625,13704,13991,14162,14499,14710,14924,15174,15458,15621,15672,15932,16014,16044,16236,16454,16566,16713,17099,17229,17370,17573,17714,17849,18007,18228,18326,18478,18622,18787,18959,19225,19597,19842,20377,20530,20644,20769,21289,21508,21698,21846,21904,22047,22264,22317,22391,22703,22708,22952,23283,23999,24411,24601,24793,25138,25936,26130,26564,27017,27721,27872,28329,28593,28805,29327,29492,29840,29884,29956,30224,30357,30577,30766,31235,31546,31842,32308,32593,32669,32851,33603,33902,34175,34798,34999,35262,35278,36593,37509,37776,39139,39197,40685,41904,41957,42152,43281,44523,45095,46293,46925,47039,47796,49374,49541,52568,53447,54295,57364,58292,60434,60614,63859,65921,67868,70933,71298,71581,74086,76150,84790,85420,90167,93348,104684,108020,111480,128340,129868,135410,146095,150399,151270,155701,162481,166035,173502,175079,222743,229313,234113,291168,305665,352139,361835,420905,426269,430849,437963,444162,452587,459522,509256,631832,900189,919805,1023026,1023454,1026147,1027389,1030658,1037952,1044875,1045606,1050519,1125230,1396028,1451405,1464914,1520519,1523002,1702972,1732148,3506967,7378585,12395676,17242309,17254451,20625812,40677801],"cdfN":1200,"fidelity":{"categories":["p4","p5","p6"],"series":[{"label":"Identical next-command output","values":[0.9891666666666667,0.9941666666666668,0.995]}]},"p7":{"categories":["p50","p90","p99","pip install"],"state":[{"label":"Dirty memory","values":[17276928.0,17909760.0,55281664.0,102967296.0],"lo":[17187840,17793638.4,53889638.4,103126630.4],"hi":[17584947.2,18185420.8,55644160,106086809.6]},{"label":"File diff","values":[11284.5,230179.5,12420732.0,3734543.0],"lo":[11282.25,230177.9,12420674.6,3734336.8],"hi":[11285.2,230184.15,12420763.45,3734601]}],"latency":[{"label":"Memory resume+exec","values":[64.67,65.89500000000001,114.075,108.16999999999999],"lo":[63.914500000000004,67.473,97.054,102.748],"hi":[68.7175,87.4395,118.407,114.1625]},{"label":"Diff \u2192 warm VM","values":[55.285,76.11,313.90999999999997,342.04499999999996],"lo":[54.8965,74.2315,306.78200000000004,337.7525],"hi":[58.1775,78.7015,322.062,350.31]}]},"q1":{"taxonomy":{"categories":["openhands","sweagent"],"stacks":[{"label":"edit","values":[711417,695988]},{"label":"fs","values":[56030,58287]},{"label":"git","values":[12344,5649]},{"label":"input","values":[8711,0]},{"label":"install","values":[23966,8185]},{"label":"interrupt","values":[10,0]},{"label":"meta","values":[236977,924]},{"label":"other","values":[91210,117012]},{"label":"python","values":[611930,266667]},{"label":"ro","values":[911183,156818]},{"label":"test","values":[478322,10213]},{"label":"view","values":[1107607,714741]}]},"hits":{"categories":["all","file_r","file_w","sh_ro","sh_mut"],"series":[{"label":"openhands/eval","values":[0.09826745630610409,0.23201979052742908,0.0005856868228871838,0.07373671559261444,0.05452277657266811]},{"label":"sweagent/eval","values":[0.14867194663453978,0.2504130740440593,0.10463529178076361,0.16537523499822163,0.056214800716233616]}]},"scaling":{"series":[{"label":"openhands","x":[2,4,8,16,32],"y":[0.05054620534023023,0.09142866553805117,0.11874030694980076,0.1514180182528692,0.17760590433643367],"lo":[0.025522665882086855,0.04949918110403613,0.06896594490083686,0.08998093902778345,0.10980353456137681],"hi":[0.07638380750509788,0.13335814997206621,0.17028689076493597,0.21272895309597167,0.24540827411149055]},{"label":"sweagent","x":[2,4,8,16,32],"y":[0.056512556486993486,0.1042666614969364,0.14403392328066073,0.1802112074067654,0.21266884121853408],"lo":[0.054179219067545685,0.10000344905918723,0.1393598029680005,0.1743106277186801,0.2059893460617182],"hi":[0.05906170379184699,0.10799777908198184,0.14886380681067093,0.1859746934765448,0.22011272053360564]}]}},"e3":{"categories":["run","task","repo","all"],"series":[{"label":"Observational","values":[0.047288932904184205,0.17677642980935876,0.02500618965090369,0.24907155236444664],"lo":[0.038374,0.161828,0.015538,0.228947],"hi":[0.056137,0.205909,0.039146,0.284102]},{"label":"history_all","values":[0.040356523892052486,0.040356523892052486,0.040356523892052486,0.040356523892052486],"lo":[0.035785,0.035785,0.035785,0.035785],"hi":[0.047859,0.047859,0.047859,0.047859]},{"label":"history_ro","values":[0.05843030453082446,0.05843030453082446,0.05843030453082446,0.05843030453082446],"lo":[0.052289,0.052289,0.052289,0.052289],"hi":[0.069378,0.069378,0.069378,0.069378]}]},"p1":{"openhands":{"traj":67074,"steps":4316760,"steps_live":10565,"live_pct":0.2447437429924295,"never_live_pct":91.77028356740317,"shell_pct":49.12091476014418},"sweagent":{"traj":80036,"steps":2114505,"steps_live":1075,"live_pct":0.0508393217325095,"never_live_pct":99.76635514018692,"shell_pct":1.0457293787434885}}};
 
 (function () {
   "use strict";
