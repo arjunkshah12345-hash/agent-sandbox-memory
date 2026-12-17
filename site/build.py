@@ -525,9 +525,20 @@ if e3:
     # or { "scopes": {...}, "hit_rates": {...} }
     by_scope = e3.get("by_scope") or e3.get("scopes") or []
     if isinstance(by_scope, dict):
+        scope_order = ["run", "task", "repo", "all"]
+        keys = [k for k in scope_order if k in by_scope] + [
+            k for k in by_scope if k not in scope_order
+        ]
         by_scope = [
-            {"scope": k, **(v if isinstance(v, dict) else {"hit_rate": v})}
-            for k, v in by_scope.items()
+            {
+                "scope": k,
+                **(
+                    by_scope[k]
+                    if isinstance(by_scope[k], dict)
+                    else {"hit_rate": by_scope[k]}
+                ),
+            }
+            for k in keys
         ]
     cats, vals, los, his = [], [], [], []
     for row in by_scope:
@@ -564,7 +575,15 @@ if e3:
             else:
                 bvals.append(b.get("hit_rate"))
         if bvals:
-            series.append({"label": b.get("label") or b.get("name") or "History", "values": bvals})
+            bseries = {
+                "label": b.get("label") or b.get("name") or "History",
+                "values": bvals,
+            }
+            bci = b.get("ci95") or b.get("ci")
+            if isinstance(bci, (list, tuple)) and len(bci) == 2:
+                bseries["lo"] = [bci[0]] * len(bvals)
+                bseries["hi"] = [bci[1]] * len(bvals)
+            series.append(bseries)
 
     e3_chart = {"categories": cats, "series": series} if cats else None
 
@@ -742,6 +761,7 @@ nums["figState"] = str(next_fig())
 nums["figLatency"] = str(next_fig())
 nums["tabKvm"] = str(tbl); tbl += 1
 nums["secDesign"] = str(next_sec())
+nums["secNeg"] = str(next_sec())
 nums["secLimits"] = str(next_sec())
 
 # Fidelity table rows from counted data (fallback to numbers.tex if files missing)

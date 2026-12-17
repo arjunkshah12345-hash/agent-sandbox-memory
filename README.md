@@ -1,6 +1,8 @@
-# Agent sandboxes rarely need their memory
+# What Does an AI Agent's Sandbox Need?
 
-**Claim.** Between tool calls, an AI coding agent's sandbox almost never holds state that lives only in memory. In **147,110** public agent runs (**6.4M** tool calls), at most **0.24%** of steps could leave a process running (`results/p1_static_scan.json`). When **300** runs (**17,272** steps) were replayed, **9** steps (**0.05%**) actually did (`results/p6_fidelity.jsonl`). At **1,200** random checkpoints, a sandbox rebuilt from *base image + gzipped file diff (median 11 KB) + shell cwd/env* gave the agent's next command byte-identical normalized output **1,194** times (**99.5%**). None of the 6 mismatches is a failure of the method: 4 come from the test environment, 1 was a checkpoint the detector correctly flagged as live, and 1 is inconclusive. On a KVM host running Firecracker microVMs ([Jasmine](https://tryjasmine.dev)), the file diff is 4.5–1,500× smaller than the dirty memory a diff snapshot stores, and restores a typical checkpoint about as fast as a snapshot resume (55 vs 65 ms median) (`results/p7_kvm.json`).
+**Live State, File Diffs, and Observational Memoization in 147k Runs**
+
+**Claim.** Between tool calls, an AI coding agent's sandbox almost never holds state that lives only in memory. In **147,110** public agent runs (**6.4M** tool calls), at most **0.24%** of steps could leave a process running (`results/p1_static_scan.json`). When **300** runs (**17,272** steps) were replayed, **9** steps (**0.05%**) actually did (`results/p6_fidelity.jsonl`). At **1,200** random checkpoints, a sandbox rebuilt from *base image + gzipped file diff (median 11 KB) + shell cwd/env* gave the agent's next command byte-identical normalized output **1,194** times (**99.5%**). None of the 6 mismatches is a failure of the method: 4 come from the test environment, 1 was a checkpoint the detector correctly flagged as live, and 1 is inconclusive. On a KVM host running Firecracker microVMs ([Jasmine](https://tryjasmine.dev)), the file diff is 4.5–1,500× smaller than the dirty memory a diff snapshot stores, and restores a typical checkpoint about as fast as a snapshot resume (55 vs 65 ms median) (`results/p7_kvm.json`). Observational memoization (E3) beats fair history baselines on same-task reuse (17.7% vs 5.8%) with 99.1% normalized-correct hits, but validation ≈ savings (~104 s); Q1 falsifies pre-registered H1 on the full corpus.
 
 📄 **Paper:** [PDF](docs/agent-sandboxes-rarely-need-their-memory.pdf) · 🌐 **Site:** https://arjunkshah12345-hash.github.io/agent-sandbox-memory/
 
@@ -88,8 +90,9 @@ What this repository still contributes as measurement: a **public, large-scale**
 ## Citation
 
 ```bibtex
-@misc{shah2026agentsandboxes,
-  title        = {Agent sandboxes rarely need their memory},
+@misc{shah2026agentsandboxneed,
+  title        = {What Does an AI Agent's Sandbox Need?
+                  Live State, File Diffs, and Observational Memoization in 147k Runs},
   author       = {Shah, Arjun},
   year         = {2026},
   howpublished = {\url{https://github.com/arjunkshah12345-hash/agent-sandbox-memory}},

@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-title: "Agent sandboxes rarely need their memory"
+title: "What Does an AI Agent's Sandbox Need? Live State, File Diffs, and Observational Memoization in 147k Runs"
 message: "If you use this work, please cite it as below."
 type: software
 authors:
@@ -9,17 +9,21 @@ authors:
 repository-code: "https://github.com/arjunkshah12345-hash/agent-sandbox-memory"
 url: "https://arjunkshah12345-hash.github.io/agent-sandbox-memory/"
 abstract: >-
-  Between tool calls, an AI coding agent's sandbox almost never holds state
-  that lives only in memory. In 147,110 public agent runs (6.4M tool calls),
-  at most 0.24% of steps could leave a process running. At 1,200 random
-  checkpoints, a sandbox rebuilt from base image plus a gzipped file diff
-  (median 11 KB) plus shell cwd/env reproduced the agent's next command
-  byte-identically after normalization 1,194 times (99.5%).
+  Hosting platforms for AI coding agents keep sandboxes resident or snapshot
+  their memory between tool calls. A static scan of 147,110 public OpenHands
+  and SWE-agent runs bounds live post-step processes at 0.24% / 0.05% of steps;
+  at 1,200 checkpoints a gzipped file diff plus shell cwd/env reproduces the
+  next command with 99.5% normalized byte-identical output. Observational
+  memoization (E3) hits 17.7% vs 5.8% for a fair TVCache-style history key,
+  with 99.1% normalized-correct hits, but validation cost approximately cancels
+  savings. History-keyed H1 is anticipated by TVCache/BunshinRL and falsified
+  on the full corpus (Q1).
 keywords:
   - agent sandboxes
   - checkpoint restore
   - filesystem diff
   - Firecracker
+  - observational memoization
   - SWE-bench
 license: MIT
 license-url: "https://github.com/arjunkshah12345-hash/agent-sandbox-memory/blob/main/LICENSE"
@@ -28,6 +32,6 @@ preferred-citation:
   authors:
     - family-names: Shah
       given-names: Arjun
-  title: "Agent sandboxes rarely need their memory"
+  title: "What Does an AI Agent's Sandbox Need? Live State, File Diffs, and Observational Memoization in 147k Runs"
   year: 2026
   url: "https://arjunkshah12345-hash.github.io/agent-sandbox-memory/"

@@ -108,10 +108,10 @@
     container.innerHTML = "";
     container.classList.add("plot");
     container.style.position = "relative";
+    // Omit height so the viewBox sets aspect ratio; SVG forbids height="auto".
     var svg = el("svg", {
       viewBox: "0 0 " + W + " " + H,
       width: "100%",
-      height: "auto",
       role: "img",
       "aria-label": opts.aria || "chart"
     });

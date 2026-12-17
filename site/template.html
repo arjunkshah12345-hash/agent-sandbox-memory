@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>What Does an AI Agent's Sandbox Need?</title>
+<title>What Does an AI Agent's Sandbox Need? — Live State, File Diffs, and Observational Memoization in 147k Runs</title>
 <meta name="description" content="Live state, file diffs, and observational memoization measured on {{pOneRuns}} agent runs — with honest negative results.">
-<meta property="og:title" content="What Does an AI Agent's Sandbox Need?">
-<meta property="og:description" content="Measurement study: live state rarity, {{pSixPct}}% next-command fidelity from file diffs, Firecracker comparison, and observational tool-call memoization on {{pOneRuns}} runs.">
+<meta property="og:title" content="What Does an AI Agent's Sandbox Need? — Live State, File Diffs, and Observational Memoization in 147k Runs">
+<meta property="og:description" content="Measurement study: live state rarity, {{pSixPct}}% next-command fidelity from file diffs, Firecracker comparison, observational memoization (E3), and Q1 workload characterization on {{pOneRuns}} runs.">
 <style>
 :root {
   --ink: #000;
@@ -44,8 +44,16 @@ header.paper h1 {
   font-size: 1.65rem;
   font-weight: bold;
   line-height: 1.25;
-  margin: 0 0 12px;
+  margin: 0 0 6px;
   text-align: center;
+}
+header.paper .subtitle {
+  text-align: center;
+  font-size: 1.05rem;
+  font-style: italic;
+  color: var(--mute);
+  margin: 0 0 14px;
+  line-height: 1.35;
 }
 header.paper .authors {
   text-align: center;
@@ -219,6 +227,7 @@ pre.bib {
 <header class="paper">
   <div class="wrap">
     <h1>What Does an AI Agent’s Sandbox Need?</h1>
+    <p class="subtitle">Live State, File Diffs, and Observational Memoization in 147k Runs</p>
     <p class="authors">Arjun Shah</p>
     <p class="affil">Jasmine · <a href="https://tryjasmine.dev">tryjasmine.dev</a></p>
     <p class="links">
@@ -227,20 +236,41 @@ pre.bib {
     </p>
     <div class="abstract">
       <p><span class="label">Abstract.</span>
-      Hosting platforms keep agent sandboxes resident or snapshot their memory between
-      tool calls. We ask what state they actually need. A static scan of {{pOneRuns}}
+      Hosting platforms for AI coding agents keep sandboxes resident or snapshot their
+      memory between tool calls. We ask, with measurements rather than a new checkpoint
+      protocol, what state those sandboxes actually need. A static scan of {{pOneRuns}}
       public OpenHands and SWE-agent runs ({{pOneCalls}} tool calls) bounds live post-step
-      processes at {{p1OhLivePct}}% / {{p1SwLivePct}}% of steps; replay finds {{pSixLive}} live
-      steps of {{pSixSteps}} ({{pSixLivePct}}%). At {{pSixN}} checkpoints, restoring a gzipped
-      file diff (median {{pSixGzMed}}) plus shell cwd/env reproduces the next command with
-      normalized byte-identical output {{pSixSame}} times ({{pSixPct}}%). On the same KVM host,
-      that diff is {{kvmRatioLo}}–{{kvmRatioHi}}× smaller than Firecracker dirty memory.
-      These results confirm and extend Crab and DeltaBox at public scale—not a new
-      insight about filesystem-first checkpoints. Observational (read-set-validated)
-      memoization—Vesta/Rattle applied to agent tool calls—hits more same-task reuse than
-      TVCache-style history keys with fair baselines, but validation cost cancels tool-time
-      savings on this SWE-style corpus: tool execution is not the bottleneck. History-keyed
-      memoization was anticipated by TVCache/BunshinRL.</p>
+      processes at {{pOneOhLivePct}}% / {{pOneSwLivePct}}% of steps; replay of {{pSixRuns}}
+      runs finds {{pSixLive}} live steps of {{pSixSteps}} ({{pSixLivePct}}%). At {{pSixN}}
+      random checkpoints, restoring a gzipped file diff (median {{pSixGzMed}}) plus shell
+      cwd/env reproduces the agent’s next command with normalized byte-identical output
+      {{pSixSame}} times ({{pSixPct}}%). On the same KVM host, that diff is
+      {{pSevenRatioLo}}–{{pSevenRatioHi}}× smaller than Firecracker dirty memory for the
+      same state. These results confirm and extend Crab and DeltaBox at public scale; they
+      are not a new insight about filesystem-first checkpoints.</p>
+      <p>
+      We then apply classical observational (read-set-validated) memoization—the technique
+      of Vesta and Rattle—to agent tool calls (E3: {{eThreeRepos}} repos, {{eThreeTasks}}
+      tasks, {{eThreeRuns}} runs, {{eThreeCalls}} cacheable calls). Under the fairest
+      same-task comparison, observational hits are <b>{{eThreeTaskHit}}%</b> versus
+      <b>{{eThreeHistRoHit}}%</b> for a TVCache-style history key with read-only skip
+      ({{eThreeFairRatio}}×). All-scope reuse including same-run and cross-task is
+      <b>{{eThreeAllHit}}%</b> versus <b>{{eThreeHistHit}}%</b> history-default
+      ({{eThreeAllVsHist}}×), reported only as a secondary figure with that caveat. Hits
+      are <b>{{eThreeAllNorm}}%</b> normalized-correct, {{eThreeAllExact}}% exact,
+      {{eThreeAllWrites}}% write-effect correct; {{eThreeIncorrect}} are incorrect.
+      Editor views are {{eThreeEditorShare}}% of hits. Validation cost
+      ({{eThreeValSec}}&nbsp;s) approximately cancels claimed savings
+      ({{eThreeSavedSec}}&nbsp;s; {{eThreeSavePerRun}}&nbsp;s/run): on this SWE-style
+      workload, tool execution is not the bottleneck. History-keyed memoization was
+      anticipated by TVCache/BunshinRL; an E2 pilot hit only ~{{eTwoHitPct}}%. On the full
+      public corpus (Q1: {{qOneRuns}} runs / {{qOneTasks}} tasks), EVAL history-keyed hits
+      are {{qOneOhEvalHit}}% (OpenHands; &lt;10% ⇒ H1 rejected) and {{qOneSwEvalHit}}%
+      (SWE-agent; {{qOneSwEvalNorm}}% correct ⇒ rejected as unsafe), with normalized
+      output disagreement on {{qOneOhDifferNorm}}% / {{qOneSwDifferNorm}}% of identical
+      (history, call) keys. We state threats, limitations, and the experiments that would
+      make observational reuse a systems win.
+      </p>
     </div>
     <nav class="toc" aria-label="Contents">
       <span class="label">Contents.</span>
@@ -252,6 +282,7 @@ pre.bib {
         <li class="toc-opt" data-requires="observational" hidden><a href="#observational">Observational memoization</a></li>
         <li><a href="#kvm">Firecracker comparison</a></li>
         <li><a href="#design">Design</a></li>
+        <li><a href="#neg">Negative results</a></li>
         <li><a href="#limits">Limitations &amp; future work</a></li>
         <li><a href="#refs">References</a></li>
       </ol>
@@ -284,11 +315,15 @@ pre.bib {
     {{pSixN}} checkpoints—empirical scale confirming/extending Crab and DeltaBox, not a
     new insight that filesystem-first checkpoints suffice for SWE-style agents.
     (2)&nbsp;Same-host Firecracker comparison in Jasmine&nbsp;[17].
-    (3)&nbsp;Observational memoization of agent tool calls (Vesta/Rattle applied to tool
-    argv) with fair TVCache-style baselines, soundness gaps, and a negative economic
+    (3)&nbsp;Observational memoization of agent tool calls (Vesta/Rattle / forward-build
+    caching applied to <span class="mono">(command, cwd, env)</span> with strace-derived
+    read sets) with fair TVCache-style baselines, soundness gaps, and a negative economic
     finding on this corpus.
-    (4)&nbsp;Negative results: history-keyed memoization anticipated by TVCache&nbsp;[9] /
-    BunshinRL&nbsp;[10]; an E2 pilot hit only ~1%.
+    (4)&nbsp;History-keyed memoization at public scale (Q1): TVCache-style keys on
+    {{qOneRuns}} runs / {{qOneTasks}} tasks (taxonomy, EVAL hit rates, <i>k</i>-scaling);
+    pre-registered H1 is rejected on both frameworks.
+    (5)&nbsp;Negative results: history-keyed memoization anticipated by TVCache&nbsp;[9] /
+    BunshinRL&nbsp;[10]; an E2 pilot hit only ~{{eTwoHitPct}}%.
     Code and data are public&nbsp;[18].
   </p>
 </section>
@@ -296,20 +331,39 @@ pre.bib {
 <section id="related">
   <h2>Related work</h2>
   <p>
-    <b>Checkpointing.</b> Crab&nbsp;[2] reports &gt;75% of turns stateless and that SWE-bench
-    trajectories rarely need full process checkpoints. DeltaBox&nbsp;[1] finds filesystem
-    deltas ≪ memory deltas and many read-only checkpoints. TenonAgent, TideSand,
-    AgentZip, SpecBox, and DSec address teardown, multiplexing, compression, speculative
-    prep, and disk-diff snapshots. Filesystem-only persistence already ships (E2B, Modal,
-    Cloudflare). Our role is public-scale confirmation plus a next-command byte-identity
-    test—not a new checkpoint protocol.
+    <b>Agent sandbox checkpointing.</b> Crab&nbsp;[2] classifies turn effects
+    (none / filesystem / process / full), uses ZFS + CRIU adaptively, and reports that
+    &gt;75% of turns are stateless and that SWE-bench trajectories rarely need full
+    process checkpoints. DeltaBox&nbsp;[1] tracks filesystem and process deltas; a large
+    share of checkpoints are classified read-only, and filesystem deltas are orders of
+    magnitude smaller than memory deltas per step. TenonAgent&nbsp;[16] separates logical
+    lifetime from the physical sandbox and tears down when no required state lives only
+    in live processes. TideSand&nbsp;[4] multiplexes sandboxes with speculative swap and
+    selective CRIU rollback. AgentZip&nbsp;[3] compresses idle sandbox memory;
+    Tide&nbsp;[5] reclaims phased microVM memory; SpecBox&nbsp;[6] prepares sandboxes
+    speculatively; DSec&nbsp;[7] ships incremental disk snapshots
+    (<span class="mono">pack_diff</span>) and memory pause. Shipped products already
+    offer filesystem-only persistence (E2B <span class="mono">mode: filesystem</span>,
+    Modal filesystem snapshots as diffs from a base image, Cloudflare idle FS snapshots).
+    Our live-state and diff-fidelity numbers sit in this line as a <em>public,
+    large-scale</em> confirmation with a next-command byte-identity test—not as a new
+    checkpoint design.
   </p>
   <p>
-    <b>Tool-call caches.</b> TVCache&nbsp;[9] and BunshinRL&nbsp;[10] key on tool-call history;
-    they do not track read sets or reuse across tasks. <b>Classical observational
-    memoization</b> (Vesta&nbsp;[11], Rattle&nbsp;[12], Bazel remote caching&nbsp;[13]) is exactly
-    the E3 keying idea. Medes&nbsp;[14] and REAP&nbsp;[15] speak to idle/cold-start memory cost,
-    not agent tool-output keys.
+    <b>Tool-call and trajectory caching.</b> TVCache&nbsp;[9] (ICML 2026) caches tool
+    results under tool-call history with longest-prefix matching and optional sandbox
+    snapshots on partial matches. BunshinRL&nbsp;[10] combines tool-call-prefix caching
+    with workspace forking for agentic RL. Neither tracks read sets or reuses across
+    tasks. Declared-dependency tool caches and result stores appear in adjacent
+    agent-infra work; we do not claim novelty for history keys.
+  </p>
+  <p>
+    <b>Classical observational memoization.</b> Vesta&nbsp;[11] caches function calls
+    using precise dependencies. Rattle&nbsp;[12] builds scripts with syscall-traced
+    perfect dependencies. Bazel remote caching&nbsp;[13] memoizes actions on command +
+    input digests. Our E3 keys are this idea pointed at agent argv. Medes&nbsp;[14] and
+    REAP&nbsp;[15] address idle/cold-start memory working sets in serverless settings;
+    they motivate why memory snapshots are expensive, not how to key agent tool outputs.
   </p>
 </section>
 
@@ -442,6 +496,26 @@ pre.bib {
     <li><b>On the next tool call.</b> Apply the diff on any warm sandbox with the right
       base image.</li>
   </ol>
+</section>
+
+<section id="neg">
+  <h2><span class="secnum">{{secNeg}}</span> Negative results</h2>
+  <h3>H1 anticipated</h3>
+  <p>
+    Cross-agent history-keyed memoization was pre-registered as H1, then abandoned as a
+    mechanism contribution after finding TVCache&nbsp;[9] and BunshinRL&nbsp;[10].
+    Remaining value is the Q1 measurement above: on EVAL, OpenHands hits
+    {{qOneOhEvalHit}}% (&lt;10% bar) and SWE-agent normalized correctness is
+    {{qOneSwEvalNorm}}% (&lt;90% safety bar), so H1 fails its own pre-registered criteria
+    on both frameworks ({{qOneOhHOne}}; {{qOneSwHOne}}).
+  </p>
+  <h3>E2 pilot</h3>
+  <p>
+    A small real-execution pilot with history keys
+    (<span class="mono">results/pilots/e2_pilot_K3.jsonl</span>) recorded
+    {{eTwoHits}} hits on {{eTwoExecs}} executions ({{eTwoHitPct}}%)—about 1%—consistent
+    with low history reuse when trajectories diverge early.
+  </p>
 </section>
 
 <section id="limits">
